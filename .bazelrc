@@ -9,7 +9,6 @@ build:sim --ios_multi_cpus=sim_arm64
 
 build:device --ios_multi_cpus=arm64
 build:device --compilation_mode=opt
-build:device --ios_signing_cert_name="Apple Distribution: Michal Palczewski (FS3CWH8867)"
 build:device --define=apple.add_debugger_entitlement=false
 build:device --define=ios_device=1
 

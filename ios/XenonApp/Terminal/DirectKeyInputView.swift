@@ -78,13 +78,7 @@ final class DirectKeyInputView: UIView, UIKeyInput {
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var remaining = Set<UIPress>()
         for press in presses {
-            if let key = press.key,
-               key.modifierFlags.contains(.control),
-               let ch = key.charactersIgnoringModifiers.lowercased().first,
-               ch != "c", ch != "d", ch != "u",
-               let ascii = ch.asciiValue, ascii >= 97 && ascii <= 122
-            {
-                onText?(String(UnicodeScalar(ascii - 96)))
+            if let key = press.key, handleModifiedKey(key) {
                 continue
             }
             remaining.insert(press)
@@ -92,6 +86,47 @@ final class DirectKeyInputView: UIView, UIKeyInput {
         if !remaining.isEmpty {
             super.pressesBegan(remaining, with: event)
         }
+    }
+
+    private func handleModifiedKey(_ key: UIKey) -> Bool {
+        let mods = key.modifierFlags
+        if mods.contains(.control),
+           !mods.contains(.command),
+           let ch = key.charactersIgnoringModifiers.lowercased().first,
+           ch != "c", ch != "d", ch != "u",
+           let ascii = ch.asciiValue, ascii >= 97 && ascii <= 122
+        {
+            onText?(String(UnicodeScalar(ascii - 96)))
+            return true
+        }
+        if mods.contains(.alternate), !mods.contains(.command) {
+            switch key.keyCode {
+            case .keyboardDeleteOrBackspace:
+                onText?("\u{1B}\u{7F}")
+                return true
+            case .keyboardLeftArrow:
+                onText?("\u{1B}b")
+                return true
+            case .keyboardRightArrow:
+                onText?("\u{1B}f")
+                return true
+            default:
+                break
+            }
+        }
+        if mods.contains(.control), !mods.contains(.command) {
+            switch key.keyCode {
+            case .keyboardLeftArrow:
+                onText?("\u{1B}[1;5D")
+                return true
+            case .keyboardRightArrow:
+                onText?("\u{1B}[1;5C")
+                return true
+            default:
+                break
+            }
+        }
+        return false
     }
 
     @objc private func handleBackspace() { onKey?(.backspace) }

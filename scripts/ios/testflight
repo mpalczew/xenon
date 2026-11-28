@@ -6,8 +6,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 NO_UPLOAD=0
-APP_ID="6840422270"
-TESTER="${BETA_TESTER:-michalp@gmail.com}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-upload) NO_UPLOAD=1; shift ;;
@@ -35,29 +33,86 @@ export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
 KEYCHAIN="${XENON_BUILD_KEYCHAIN:-$HOME/.ironscale-signing/ironscale-build.keychain-db}"
 PW_FILE="${XENON_KEYCHAIN_PW_FILE:-$HOME/.ironscale-signing/passwords.txt}"
 PROFILE="${XENON_PROVISIONING_PROFILE:-$SIGN_DIR/profile.mobileprovision}"
-SIGN_ID="Apple Distribution: Michal Palczewski (FS3CWH8867)"
+: "${SIGN_ID:?set SIGN_ID in env or $SIGN_DIR/asc.env}"
 
+asc_ruby() {
+  : "${ASC_KEY_ID:?set ASC_KEY_ID in env or $SIGN_DIR/asc.env}"
+  : "${ASC_ISSUER_ID:?set ASC_ISSUER_ID in env or $SIGN_DIR/asc.env}"
+  : "${APP_ID:?set APP_ID in env or $SIGN_DIR/asc.env}"
+  APP_ID="$APP_ID" TESTER="${BETA_TESTER:-}" ASC_KEY_ID="$ASC_KEY_ID" ASC_ISSUER_ID="$ASC_ISSUER_ID" \
+    ruby -ropenssl -rjson -rnet/http -ruri -rbase64 -e '
+key_id = ENV.fetch("ASC_KEY_ID")
+issuer = ENV.fetch("ASC_ISSUER_ID")
+ec = OpenSSL::PKey::EC.new(File.read(File.expand_path("~/.appstoreconnect/private_keys/AuthKey_#{key_id}.p8")))
+b64u = ->(s) { Base64.urlsafe_encode64(s, padding: false) }
+hdr = b64u.call({ alg: "ES256", kid: key_id, typ: "JWT" }.to_json)
+now = Time.now.to_i
+pay = b64u.call({ iss: issuer, iat: now, exp: now + 900, aud: "appstoreconnect-v1" }.to_json)
+raw = OpenSSL::ASN1.decode(ec.dsa_sign_asn1(OpenSSL::Digest::SHA256.digest("#{hdr}.#{pay}"))).value
+  .map { |v| v.value.to_s(2).rjust(32, "\x00")[-32, 32] }.join
+jwt = "#{hdr}.#{pay}.#{b64u.call(raw)}"
+
+api = ->(method, path, body = nil) do
+  uri = URI("https://api.appstoreconnect.apple.com#{path}")
+  req = Net::HTTP.const_get(method.capitalize).new(uri)
+  req["Authorization"] = "Bearer #{jwt}"
+  req["Content-Type"] = "application/json" if body
+  req.body = body.to_json if body
+  res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.request(req) }
+  data = res.body && !res.body.empty? ? JSON.parse(res.body) : {}
+  [res.code.to_i, data]
+end
+
+app_id = ENV.fetch("APP_ID")
+case ARGV[0]
+when "next-build"
+  code, res = api.call(:get, "/v1/builds?filter[app]=#{app_id}&fields[builds]=version&sort=-uploadedDate&limit=200")
+  abort "fetch builds failed #{code}: #{res}" unless code == 200
+  versions = (res["data"] || []).map { |b| b.dig("attributes", "version").to_i }
+  puts versions.max || 0
+when "ensure-group"
+  tester_email = ENV.fetch("TESTER")
+  _, groups = api.call(:get, "/v1/apps/#{app_id}/betaGroups")
+  group = (groups["data"] || []).find { |g| g.dig("attributes", "isInternalGroup") }
+  if group.nil?
+    code, res = api.call(:post, "/v1/betaGroups", {
+      data: {
+        type: "betaGroups",
+        attributes: {
+          name: "Internal",
+          isInternalGroup: true,
+          hasAccessToAllBuilds: true
+        },
+        relationships: { app: { data: { type: "apps", id: app_id } } }
+      }
+    })
+    abort "create betaGroup failed #{code}: #{res}" unless code == 201
+    group = res["data"]
+    puts "created internal TestFlight group #{group["id"]}"
+  end
+  if !tester_email.empty?
+    _, users = api.call(:get, "/v1/users?filter[username]=#{URI.encode_www_form_component(tester_email)}")
+    if (user = (users["data"] || []).first)
+      api.call(:post, "/v1/betaGroups/#{group["id"]}/relationships/betaTesters", {
+        data: [{ type: "betaTesters", id: user["id"] }]
+      })
+    end
+  end
+  puts "TestFlight internal group ready (#{group["id"]})"
+end
+' "$@"
+}
+
+LAST_BUILD_FILE="$SIGN_DIR/last-build-number"
 if [ "$NO_UPLOAD" = 1 ]; then
   BUILD_NUM=1
 else
-  : "${ASC_KEY_ID:?set ASC_KEY_ID in env or $SIGN_DIR/asc.env}"
-  : "${ASC_ISSUER_ID:?set ASC_ISSUER_ID in env or $SIGN_DIR/asc.env}"
-  BUILD_NUM="$(APP_ID="$APP_ID" ASC_KEY_ID="$ASC_KEY_ID" ASC_ISSUER_ID="$ASC_ISSUER_ID" ruby -ropenssl -rjson -rnet/http -ruri -rbase64 -e '
-    key_id, issuer, app_id = ENV.fetch("ASC_KEY_ID"), ENV.fetch("ASC_ISSUER_ID"), ENV.fetch("APP_ID")
-    ec = OpenSSL::PKey::EC.new(File.read(File.expand_path("~/.appstoreconnect/private_keys/AuthKey_#{key_id}.p8")))
-    b64u = ->(s) { Base64.urlsafe_encode64(s, padding: false) }
-    hdr = b64u.call({ alg: "ES256", kid: key_id, typ: "JWT" }.to_json)
-    now = Time.now.to_i
-    pay = b64u.call({ iss: issuer, iat: now, exp: now + 900, aud: "appstoreconnect-v1" }.to_json)
-    raw = OpenSSL::ASN1.decode(ec.dsa_sign_asn1(OpenSSL::Digest::SHA256.digest("#{hdr}.#{pay}"))).value.map { |v| v.value.to_s(2).rjust(32, "\x00")[-32, 32] }.join
-    uri = URI("https://api.appstoreconnect.apple.com/v1/builds?filter[app]=#{app_id}&fields[builds]=version&limit=200")
-    req = Net::HTTP::Get.new(uri)
-    req["Authorization"] = "Bearer #{hdr}.#{pay}.#{b64u.call(raw)}"
-    res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.request(req) }
-    abort "fetch builds failed #{res.code}: #{res.body}" unless res.code.to_i == 200
-    versions = (JSON.parse(res.body)["data"] || []).map { |b| b.dig("attributes", "version").to_i }
-    puts (versions.max || 0) + 1
-  ')"
+  asc_max="$(asc_ruby next-build)"
+  local_last=0
+  [ -f "$LAST_BUILD_FILE" ] && local_last="$(cat "$LAST_BUILD_FILE")"
+  max_num="$asc_max"
+  [ "$local_last" -gt "$max_num" ] && max_num="$local_last"
+  BUILD_NUM="$((max_num + 1))"
 fi
 
 if [ -f "$KEYCHAIN" ] && [ -f "$PW_FILE" ]; then
@@ -67,8 +122,8 @@ fi
 bazel build --config=device --features=disable_legacy_signing \
   --define=build_number="$BUILD_NUM" --output_groups=+combined_dossier_zip //ios:Xenon
 
-DOSSIER_ZIP="$(bazel cquery --config=device --features=disable_legacy_signing \
-  --define=build_number="$BUILD_NUM" --output_groups=combined_dossier_zip //ios:Xenon --output=files 2>/dev/null | head -1)"
+DOSSIER_ZIP="$ROOT/bazel-bin/ios/Xenon_dossier_with_bundle.zip"
+[ -f "$DOSSIER_ZIP" ] || { echo "missing dossier zip: $DOSSIER_ZIP" >&2; exit 1; }
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
@@ -92,60 +147,6 @@ if [ "$NO_UPLOAD" = 1 ]; then
   exit 0
 fi
 
-: "${ASC_KEY_ID:?set ASC_KEY_ID in env or $SIGN_DIR/asc.env}"
-: "${ASC_ISSUER_ID:?set ASC_ISSUER_ID in env or $SIGN_DIR/asc.env}"
 xcrun altool --upload-app -f "$IPA" --type ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
-
-# Ensure an internal TestFlight group exists with automatic distribution for TESTER.
-APP_ID="$APP_ID" TESTER="$TESTER" ASC_KEY_ID="$ASC_KEY_ID" ASC_ISSUER_ID="$ASC_ISSUER_ID" ruby -ropenssl -rjson -rnet/http -ruri -rbase64 -e '
-key_id = ENV.fetch("ASC_KEY_ID")
-issuer = ENV.fetch("ASC_ISSUER_ID")
-app_id = ENV.fetch("APP_ID")
-tester_email = ENV.fetch("TESTER")
-ec = OpenSSL::PKey::EC.new(File.read(File.expand_path("~/.appstoreconnect/private_keys/AuthKey_#{key_id}.p8")))
-b64u = ->(s) { Base64.urlsafe_encode64(s, padding: false) }
-hdr = b64u.call({ alg: "ES256", kid: key_id, typ: "JWT" }.to_json)
-now = Time.now.to_i
-pay = b64u.call({ iss: issuer, iat: now, exp: now + 900, aud: "appstoreconnect-v1" }.to_json)
-sig_der = ec.dsa_sign_asn1(OpenSSL::Digest::SHA256.digest("#{hdr}.#{pay}"))
-raw_sig = OpenSSL::ASN1.decode(sig_der).value.map { |v| v.value.to_s(2).rjust(32, "\x00")[-32, 32] }.join
-jwt = "#{hdr}.#{pay}.#{b64u.call(raw_sig)}"
-
-api = ->(method, path, body = nil) do
-  uri = URI("https://api.appstoreconnect.apple.com#{path}")
-  req = Net::HTTP.const_get(method.capitalize).new(uri)
-  req["Authorization"] = "Bearer #{jwt}"
-  req["Content-Type"] = "application/json" if body
-  req.body = body.to_json if body
-  res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.request(req) }
-  data = res.body && !res.body.empty? ? JSON.parse(res.body) : {}
-  [res.code.to_i, data]
-end
-
-_, groups = api.call(:get, "/v1/apps/#{app_id}/betaGroups")
-group = (groups["data"] || []).find { |g| g.dig("attributes", "isInternalGroup") }
-if group.nil?
-  code, res = api.call(:post, "/v1/betaGroups", {
-    data: {
-      type: "betaGroups",
-      attributes: {
-        name: "Internal",
-        isInternalGroup: true,
-        hasAccessToAllBuilds: true
-      },
-      relationships: { app: { data: { type: "apps", id: app_id } } }
-    }
-  })
-  abort "create betaGroup failed #{code}: #{res}" unless code == 201
-  group = res["data"]
-  puts "created internal TestFlight group #{group["id"]}"
-end
-
-_, users = api.call(:get, "/v1/users?filter[username]=#{URI.encode_www_form_component(tester_email)}")
-if (user = (users["data"] || []).first)
-  api.call(:post, "/v1/betaGroups/#{group["id"]}/relationships/betaTesters", {
-    data: [{ type: "betaTesters", id: user["id"] }]
-  })
-end
-puts "TestFlight internal group ready (#{group["id"]})"
-'
+echo "$BUILD_NUM" >"$LAST_BUILD_FILE"
+asc_ruby ensure-group
