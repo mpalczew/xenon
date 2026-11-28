@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Lays out an unsigned .app (or .appex) from a JSON manifest, and zips it into an .ipa.
-
-Manifest: {"copy": [{"src": path, "dest": "relative/path"}], "write": [{"dest": ..., "text": ...}]}.
-A src that is a directory is copied as a tree. Executable bits and timestamps are fixed
-(0755 files, 1980-01-01), as Bazel's own bundler does, so the output is reproducible.
-usage: bundle_tool.py MANIFEST.json APP_DIR [--ipa FILE]
-"""
 import json
 import os
 import shutil
@@ -25,7 +18,7 @@ def main():
     for c in manifest["copy"]:
         dest = os.path.join(app, c["dest"])
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        if c["src"].endswith("/."):  # the contents of a directory, into dest
+        if c["src"].endswith("/."):
             shutil.copytree(c["src"][:-2], os.path.join(app, c["dest"]), symlinks=False, dirs_exist_ok=True)
         elif os.path.isdir(c["src"]):
             shutil.copytree(c["src"], dest, symlinks=False)

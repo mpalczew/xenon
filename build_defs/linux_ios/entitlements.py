@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Entitlements for a signed bundle, the way rules_apple derives them.
-
-The entitlements file when the target has one, else the provisioning profile's own
-entitlements; plus get-task-allow=false for a distribution build. Every key the file asks
-for must be granted by the profile (a build that Apple would reject fails here instead).
-Like Xcode, a file's entitlements also get the profile's team identifier and
-beta-reports-active: builds signed without the team identifier failed Sign in with Apple
-with error 1000 before Apple's sheet appeared (DECISIONS 2026-11-22).
-"""
 import argparse
 import plistlib
 import re

@@ -21,7 +21,7 @@ mod settings;
 mod skill;
 mod task_trust;
 mod terminal;
-pub use cli::{CliCommand, parse_cli};
+pub use cli::parse_cli;
 pub use ipc::{Handoff, IpcRequest, OpenFileSpec, bind_server, serve_forever, try_handoff_request};
 pub use prose::{
     MarkdownMode, ProseFilePrefs, ProseFont, ProseMarkers, ProseSettings, prose_file_prefs,
@@ -33,8 +33,7 @@ pub use services::{
     service_settings_path, update_service_settings,
 };
 pub use settings::{
-    AppSettings, DEFAULT_FONT_FAMILY, DEFAULT_UI_FONT_FAMILY, SidebarPage, ThemeMode,
-    WindowGeometry, WindowState,
+    AppSettings, DEFAULT_FONT_FAMILY, SidebarPage, ThemeMode, WindowGeometry, WindowState,
 };
 pub use skill::{SKILL_HOMES, SkillStatus, install_skill, remove_skill, skill_status};
 pub use task_trust::{TaskTrust, set_task_trust, task_trust};
@@ -152,5 +151,3 @@ fn write_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> 
     fs::rename(&temp, path)?;
     Ok(())
 }
-
-pub(crate) use ipc::parse_cli_paths;

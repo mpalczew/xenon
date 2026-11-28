@@ -70,20 +70,14 @@ fn main() -> glib::ExitCode {
         let broadway = std::env::var("GDK_BACKEND").is_ok_and(|b| b.starts_with("broadway"));
         if std::env::var_os("GSK_RENDERER").is_none() && !broadway {
             // GTK's Vulkan renderer keeps an NVIDIA driver thread waking ~100x/s
-            // while idle; ngl idles near zero. Remember that we chose it so
+            // while idle; gl idles near zero. Remember that we chose it so
             // shells do not inherit it.
-            let name = if gtk::minor_version() >= 20 {
-                "gl"
-            } else {
-                "ngl"
-            };
-            std::env::set_var("GSK_RENDERER", name);
+            std::env::set_var("GSK_RENDERER", "gl");
             std::env::set_var("XENON_GTK_GSK_DEFAULTED", "1");
         }
     }
     let rest: Vec<String> = std::env::args().skip(1).collect();
-    let command = xenon_store::parse_cli(rest);
-    let request = command.to_request();
+    let request = xenon_store::parse_cli(rest);
     match xenon_store::try_handoff_request(&request) {
         xenon_store::Handoff::Sent(output) => {
             if let Some(output) = output {
@@ -95,12 +89,12 @@ fn main() -> glib::ExitCode {
             eprintln!("xenon: {error}");
             return glib::ExitCode::FAILURE;
         }
-        xenon_store::Handoff::NoServer if command == xenon_store::CliCommand::Pair => {
+        xenon_store::Handoff::NoServer if matches!(request, xenon_store::IpcRequest::Pair) => {
             eprintln!("xenon: no running Xenon");
             return glib::ExitCode::FAILURE;
         }
         xenon_store::Handoff::NoServer
-            if command == (xenon_store::CliCommand::Quit { end: true }) =>
+            if matches!(request, xenon_store::IpcRequest::Quit { end: true }) =>
         {
             return match xenon_term::end_all() {
                 Ok(()) => glib::ExitCode::SUCCESS,
@@ -111,7 +105,7 @@ fn main() -> glib::ExitCode {
             };
         }
         xenon_store::Handoff::NoServer
-            if matches!(command, xenon_store::CliCommand::Quit { .. }) =>
+            if matches!(request, xenon_store::IpcRequest::Quit { .. }) =>
         {
             return glib::ExitCode::SUCCESS;
         }

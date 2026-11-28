@@ -49,18 +49,6 @@ public struct HostEndpoint: Hashable, Codable, Sendable {
         components.path = "/ws"
         return components.url!
     }
-
-    public var displayHost: String {
-        guard let components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false),
-              let host = components.host
-        else {
-            return baseURL.absoluteString
-        }
-        if let port = components.port, port != Self.defaultPort {
-            return "\(host):\(port)"
-        }
-        return host
-    }
 }
 
 public struct HostProfile: Identifiable, Hashable, Codable, Sendable {
@@ -68,20 +56,17 @@ public struct HostProfile: Identifiable, Hashable, Codable, Sendable {
     public var hostName: String
     public var endpoint: HostEndpoint
     public var lastUsedAt: Date
-    public var serverBuild: String?
 
     public init(
         id: HostID = HostID(),
         hostName: String,
         endpoint: HostEndpoint,
-        lastUsedAt: Date = Date(),
-        serverBuild: String? = nil
+        lastUsedAt: Date = Date()
     ) {
         self.id = id
         self.hostName = hostName
         self.endpoint = endpoint
         self.lastUsedAt = lastUsedAt
-        self.serverBuild = serverBuild
     }
 }
 

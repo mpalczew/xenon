@@ -1,8 +1,6 @@
 import Foundation
 import XenonClient
 
-/// UI-owned scrollback state, separate from `XenonClient`'s `TerminalBuffer`.
-/// `originLine` stays frozen while dragging/decelerating or scrolled up so content never jumps.
 struct TerminalScrollState {
     var epoch: UInt32 = 0
     var hasEpoch: Bool = false
@@ -23,7 +21,6 @@ struct TerminalScrollState {
         return false
     }
 
-    /// Reclaims dead scrollback space above `oldestLine` only when scroll is still.
     mutating func rebaseIfNeeded(buffer: TerminalBuffer, isScrolling: Bool) -> UInt64 {
         guard !isScrolling, !buffer.isAltScreen, buffer.oldestLine > originLine else { return 0 }
         let shift = buffer.oldestLine - originLine

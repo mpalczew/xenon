@@ -29,10 +29,7 @@ git checkout-index -a --prefix="$snapshot/"
 mkdir -p "$work"
 rsync -a --checksum --delete "$snapshot/" "$work/"
 
-# shellcheck source=../lib/checks.sh
-source "$root/scripts/lib/checks.sh"
-
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
 cd "$work"
 
-checks_all
+./bin/check all

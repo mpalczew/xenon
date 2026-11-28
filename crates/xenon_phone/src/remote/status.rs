@@ -3,9 +3,6 @@ use xenon_store::RemoteDevice;
 
 use crate::remote::labels::unix_now;
 
-pub const KEEP_AWAKE_LABEL: &str = "Keep this computer awake while a phone is connected";
-pub const KEEP_AWAKE_DETAIL: &str = "Ignores your sleep setting until the phone disconnects";
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceRow {
     pub id: String,

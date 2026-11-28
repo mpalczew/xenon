@@ -17,8 +17,6 @@ struct TaskTrustFile {
     workspaces: BTreeMap<String, TaskTrustRecord>,
 }
 
-/// What the user decided for this workspace's folderOpen tasks, if the
-/// decision still covers `hash`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TaskTrust {
     Allowed,

@@ -1,4 +1,4 @@
-use xenon_store::{DEFAULT_FONT_FAMILY, DEFAULT_UI_FONT_FAMILY};
+use xenon_store::DEFAULT_FONT_FAMILY;
 
 use crate::{
     AppSettings, DEFAULT_FONT_SIZE, DEFAULT_SHOW_LINE_NUMBERS, DEFAULT_VIM_MODE, MAX_FONT_SIZE,
@@ -20,15 +20,6 @@ impl Default for FaceFont {
     }
 }
 
-impl FaceFont {
-    pub(crate) fn default_ui() -> Self {
-        Self {
-            size: DEFAULT_FONT_SIZE,
-            family: DEFAULT_UI_FONT_FAMILY.into(),
-        }
-    }
-}
-
 pub(crate) fn clamp_size(size: f32) -> f32 {
     size.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE)
 }
@@ -37,7 +28,6 @@ pub(crate) fn clamp_size(size: f32) -> f32 {
 pub struct UiSettings {
     pub editor: FaceFont,
     pub terminal: FaceFont,
-    pub ui: FaceFont,
     pub show_line_numbers: bool,
     pub wrap_prose: bool,
     pub wrap_code: bool,
@@ -52,7 +42,6 @@ impl Default for UiSettings {
         Self {
             editor: FaceFont::default(),
             terminal: FaceFont::default(),
-            ui: FaceFont::default_ui(),
             show_line_numbers: DEFAULT_SHOW_LINE_NUMBERS,
             wrap_prose: true,
             wrap_code: false,
@@ -79,7 +68,6 @@ impl UiSettings {
                 settings.terminal_font_size,
                 settings.terminal_font_family.clone(),
             ),
-            ui: face(settings.ui_font_size, settings.ui_font_family.clone()),
             show_line_numbers: settings.show_line_numbers,
             wrap_prose: settings.wrap_prose,
             wrap_code: settings.wrap_code,
@@ -97,8 +85,6 @@ impl UiSettings {
         settings
             .terminal_font_family
             .clone_from(&self.terminal.family);
-        settings.ui_font_size = self.ui.size;
-        settings.ui_font_family.clone_from(&self.ui.family);
         settings.show_line_numbers = self.show_line_numbers;
         settings.wrap_prose = self.wrap_prose;
         settings.wrap_code = self.wrap_code;

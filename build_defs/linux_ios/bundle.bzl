@@ -1,14 +1,3 @@
-"""Bundles an iOS app or app extension from a Linux host (no rules_apple actions).
-
-Mirrors what rules_apple's ios_application/ios_extension produce, step by step (the
-comparison against an air-built bundle is in docs/LINUX_IOS.md):
-  Info.plist   info_plist.py: merged inputs + the DT*/SDK keys Xcode writes
-  assets       actool on the Mac (remote_actool.py), cached by input hash
-  entitlements entitlements.py: the entitlements file or the profile's own
-  bundle       bundle_tool.py: the .app tree and an unsigned .ipa
-Signing is a separate step (src/scripts/deploy/linux-sign.py): it needs the private key.
-"""
-
 load("@linux_ios_sdk//:config.bzl", "XCODE")
 load(":link.bzl", "linux_ios_binary")
 
@@ -63,12 +52,10 @@ def _bundle_impl(ctx):
     copies = []
     inputs = []
 
-    # Executable
     binary = ctx.file.binary
     copies.append({"src": binary.path, "dest": name})
     inputs.append(binary)
 
-    # Assets (actool on the Mac): asset catalogs and the Icon Composer bundle.
     assets = [f for f in ctx.files.resources if ".xcassets/" in f.path or ".icon/" in f.path]
     other_resources = [f for f in ctx.files.resources if f not in assets]
     icon_names = {f.path.split(".icon/")[0].split("/")[-1]: True for f in assets if ".icon/" in f.path}
@@ -84,13 +71,11 @@ def _bundle_impl(ctx):
         if icon_names:
             args += ["--app-icon", icon_names.keys()[0]]
         _py(ctx, ctx.file._actool, args + [f.path for f in assets], assets, [assets_dir, partial_plist], "RemoteActool", {"no-sandbox": "1", "requires-network": "1", "no-remote": "1"})
-        # The tree's files land at the bundle root (Assets.car, icon PNGs).
         copies.append({"src": assets_dir.path + "/.", "dest": "", "tree": True})
         inputs.append(assets_dir)
         partial = ["--partial", partial_plist.path]
         inputs.append(partial_plist)
 
-    # Info.plist
     plist = ctx.actions.declare_file(ctx.label.name + "_Info.plist")
     plist_args = [
         "--out", plist.path,
@@ -106,12 +91,10 @@ def _bundle_impl(ctx):
     copies.append({"src": plist.path, "dest": "Info.plist"})
     inputs.append(plist)
 
-    # Resources at the bundle root, by file name.
     for f in other_resources:
         copies.append({"src": f.path, "dest": f.basename})
         inputs.append(f)
 
-    # Resource bundles from dependencies (KSCrash privacy manifests).
     seen = {}
     for dep in ctx.attr.bundle_deps:
         for b in dep[LinuxIosResourceBundles].bundles.to_list():
@@ -133,7 +116,6 @@ def _bundle_impl(ctx):
                 copies.append({"src": f.path, "dest": "%s.bundle/%s" % (b.name, f.basename)})
                 inputs.append(f)
 
-    # PkgInfo and the provisioning profile.
     writes = []
     if ctx.attr.product_type == "application":
         writes.append({"dest": "PkgInfo", "text": "APPL????"})
@@ -141,13 +123,11 @@ def _bundle_impl(ctx):
         copies.append({"src": ctx.file.provisioning_profile.path, "dest": "embedded.mobileprovision"})
         inputs.append(ctx.file.provisioning_profile)
 
-    # Extensions
     for e in ctx.attr.extensions:
         info = e[LinuxIosBundleInfo]
         copies.append({"src": info.bundle.path, "dest": "PlugIns/" + info.name})
         inputs.append(info.bundle)
 
-    # Entitlements (for the signing step)
     xcent = ctx.actions.declare_file(ctx.label.name + ".entitlements")
     ent_args = ["--profile", ctx.file.provisioning_profile.path, "--out", xcent.path, "--get-task-allow", ctx.attr.get_task_allow]
     ent_inputs = [ctx.file.provisioning_profile]
@@ -156,7 +136,6 @@ def _bundle_impl(ctx):
         ent_inputs.append(ctx.file.entitlements)
     _py(ctx, ctx.file._entitlements, ent_args, ent_inputs, [xcent], "Entitlements")
 
-    # Expand tree copies ("dir/." means: its contents at dest) in the tool by listing them.
     manifest = ctx.actions.declare_file(ctx.label.name + "_manifest.json")
     ctx.actions.write(manifest, json.encode({"copy": copies, "write": writes}))
     outputs = [app]
@@ -213,7 +192,6 @@ def linux_ios_application(
         extensions = [],
         extension = False,
         **kwargs):
-    """The Linux counterpart of ios_application / ios_extension (extension = True)."""
     linux_ios_binary(
         name = name + "_bin",
         deps = deps,

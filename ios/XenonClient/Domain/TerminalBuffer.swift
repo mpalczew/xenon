@@ -189,16 +189,12 @@ public struct TerminalSpan: Hashable, Sendable {
 
 public struct TerminalRow: Hashable, Sendable {
     public let spans: [TerminalSpan]
-    public let revision: UInt64
-    public let utf16Length: Int
 
-    public init(spans: [TerminalSpan], revision: UInt64) {
+    public init(spans: [TerminalSpan]) {
         self.spans = spans
-        self.revision = revision
-        self.utf16Length = spans.reduce(0) { $0 + $1.text.utf16.count }
     }
 
-    public static let empty = TerminalRow(spans: [], revision: 0)
+    public static let empty = TerminalRow(spans: [])
 }
 
 public struct TerminalCursor: Hashable, Sendable {
@@ -234,7 +230,6 @@ internal struct LinesDelta: Sendable {
     let anchor: UInt64?
 }
 
-/// Authoritative server line window. Invariant: `rows.count == heldRange.count`.
 public struct TerminalBuffer: Equatable, Sendable {
     public private(set) var revision: UInt64 = 0
     public private(set) var epoch: UInt32 = 0
@@ -249,7 +244,6 @@ public struct TerminalBuffer: Equatable, Sendable {
     public private(set) var lastAnchor: UInt64?
 
     private var rows: ContiguousArray<TerminalRow> = []
-    private var nextRowRevision: UInt64 = 1
 
     public init() {}
 
@@ -298,8 +292,7 @@ public struct TerminalBuffer: Equatable, Sendable {
         }
 
         for (line, spans) in update.set where newRange.contains(line) {
-            nextRowRevision &+= 1
-            rows[Int(line - newRange.lowerBound)] = TerminalRow(spans: spans, revision: nextRowRevision)
+            rows[Int(line - newRange.lowerBound)] = TerminalRow(spans: spans)
         }
 
         epoch = update.epoch
@@ -319,11 +312,9 @@ public struct TerminalBuffer: Equatable, Sendable {
 public struct TerminalSnapshot: Equatable, Sendable {
     public let buffer: TerminalBuffer
     public let styles: StyleTable
-    public let lastFrameAt: Date?
 
-    public init(buffer: TerminalBuffer = TerminalBuffer(), styles: StyleTable = StyleTable(), lastFrameAt: Date? = nil) {
+    public init(buffer: TerminalBuffer = TerminalBuffer(), styles: StyleTable = StyleTable()) {
         self.buffer = buffer
         self.styles = styles
-        self.lastFrameAt = lastFrameAt
     }
 }

@@ -36,7 +36,6 @@ pub fn workspace_dot(working: bool, attention: Option<AttentionReason>) -> Optio
     }
 }
 
-/// Workspace row: any working → working; else any attention → attention; else none.
 pub fn workspace_dot_from_tabs(
     tabs: impl IntoIterator<Item = (bool, Option<AttentionReason>)>,
 ) -> Option<WorkspaceDot> {

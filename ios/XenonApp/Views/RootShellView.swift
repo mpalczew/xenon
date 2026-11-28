@@ -25,7 +25,6 @@ struct RootShellView: View {
         Group {
             if session.activeHost == nil || session.connection == .revoked {
                 PairingView(
-                    hasExistingHosts: !session.hosts.isEmpty,
                     onPair: { target in
                         try await session.pair(target, deviceLabel: DeviceLabel.current())
                     }
@@ -62,7 +61,6 @@ struct RootShellView: View {
         .sheet(isPresented: $showPairingSheet) {
             NavigationStack {
                 PairingView(
-                    hasExistingHosts: true,
                     onPair: { target in
                         try await session.pair(target, deviceLabel: DeviceLabel.current())
                         showPairingSheet = false
@@ -112,8 +110,6 @@ struct RootShellView: View {
             }
         }
     }
-
-    // MARK: - iPad 2-State Layout (Flat Workspaces Sidebar <-> 56pt Snazzy Rail)
 
     private var ipadLayout: some View {
         HStack(spacing: 0) {
@@ -288,8 +284,6 @@ struct RootShellView: View {
         }
     }
 
-    // MARK: - iPhone Compact Layout (Workspaces -> Direct Terminal + Tabs)
-
     private var iphoneLayout: some View {
         NavigationStack(path: $phonePath) {
             List {
@@ -360,8 +354,6 @@ struct RootShellView: View {
         }
     }
 
-    // MARK: - Terminal Stage
-
     @ViewBuilder
     private func terminalStage(isPhone: Bool) -> some View {
         if let ws = activeWorkspace {
@@ -382,8 +374,6 @@ struct RootShellView: View {
             )
         }
     }
-
-    // MARK: - Helpers
 
     private var activeWorkspace: Workspace? {
         guard let id = selectedWorkspaceID else { return nil }

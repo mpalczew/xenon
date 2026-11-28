@@ -70,11 +70,14 @@ struct TerminalSessionView: View {
                         onFollowChanged: { following in
                             isFollowing = following
                         },
-                        onZoom: { delta in
-                            if delta == 0 {
+                        onZoom: { action in
+                            switch action {
+                            case .reset:
                                 session.setFontSize(14)
-                            } else {
-                                session.setFontSize(session.preferences.fontSize + Double(delta))
+                            case .zoomIn:
+                                session.setFontSize(session.preferences.fontSize + 1)
+                            case .zoomOut:
+                                session.setFontSize(session.preferences.fontSize - 1)
                             }
                         }
                     )
@@ -132,8 +135,6 @@ struct TerminalSessionView: View {
             }
         }
     }
-
-    // MARK: - Quiet Underline Tab Bar (Zero Duplication, 3 Quiet Right Icons)
 
     private var quietTopBar: some View {
         HStack(spacing: 10) {

@@ -1,8 +1,7 @@
 use std::path::PathBuf;
 
 use crate::remote::{
-    PairError, PairResponse, TaskInfo, TerminalInfo, WorkspaceInfo, parse_workspace_id, tilde,
-    wire_dot,
+    PairError, PairResponse, TaskInfo, TerminalInfo, WorkspaceInfo, parse_workspace_id, wire_dot,
 };
 use xenon_core::tasks as shared;
 use xenon_core::{Registry, WorkspaceId};
@@ -58,7 +57,7 @@ impl Phone {
         TerminalInfo {
             tab_id: self.serial(term.id),
             title: Some(term.status.title.clone()),
-            cwd: tilde(std::path::Path::new(&term.cwd)),
+            cwd: xenon_core::shorten_home(&term.cwd),
             dot: xenon_core::workspace_dot(term.status.working, term.status.attention)
                 .map(wire_dot),
         }

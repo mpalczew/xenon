@@ -37,8 +37,8 @@ pub(crate) fn page(app: &Rc<App>) -> adw::PreferencesPage {
         .active(status.on())
         .build();
     let keep = adw::SwitchRow::builder()
-        .title(xenon_phone::KEEP_AWAKE_LABEL)
-        .subtitle(xenon_phone::KEEP_AWAKE_DETAIL)
+        .title("Keep this computer awake while a phone is connected")
+        .subtitle("Ignores your sleep setting until the phone disconnects")
         .active(status.keep_awake)
         .build();
     let network = adw::ActionRow::builder()

@@ -104,7 +104,6 @@ impl Doc {
         Some(splice(&self.source, &(at..at + 1), replacement))
     }
 
-    /// The updated source and where the new block starts in it.
     pub(super) fn add_item(
         &self,
         section: Option<usize>,

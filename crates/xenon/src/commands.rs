@@ -99,7 +99,7 @@ commands! {
         ..Spec::run(|a| a.open_workspace_picker())
     },
     OpenFinder = "open-finder" => Spec {
-        label: "Go to File\u{2026}", short: Some("Open File"), icon: "system-search-symbolic",
+        label: "Go to File\u{2026}", short: Some("Open File"),
         keys: &["<Control>p"], launcher: InLauncher::Step(-1),
         ..Spec::run(|a| a.open_finder())
     },
@@ -161,11 +161,11 @@ commands! {
         ..Spec::run(|a| a.next_pane())
     },
     NextWorkspace = "next-workspace" => Spec {
-        label: "Next Workspace", icon: "go-down-symbolic", keys: &["<Control><Alt>Down"],
+        label: "Next Workspace", keys: &["<Control><Alt>Down"],
         ..Spec::run(|a| a.step_workspace(1))
     },
     PrevWorkspace = "prev-workspace" => Spec {
-        label: "Previous Workspace", icon: "go-up-symbolic", keys: &["<Control><Alt>Up"],
+        label: "Previous Workspace", keys: &["<Control><Alt>Up"],
         ..Spec::run(|a| a.step_workspace(-1))
     },
     MoveWorkspaceUp = "move-workspace-up" => Spec {
@@ -243,7 +243,7 @@ commands! {
         })
     },
     Cut = "cut" => Spec {
-        label: "Cut", icon: "edit-cut-symbolic",
+        label: "Cut",
         ..Spec::run(|a| a.cut())
     },
     Copy = "copy" => Spec {
@@ -292,7 +292,7 @@ commands! {
         ..Spec::run(|a| a.save_all())
     },
     Settings = "settings" => Spec {
-        label: "Settings", icon: "emblem-system-symbolic", keys: &["<Control>comma"],
+        label: "Settings", keys: &["<Control>comma"],
         launcher: InLauncher::Runs,
         ..Spec::run(|a| a.toggle_settings())
     },

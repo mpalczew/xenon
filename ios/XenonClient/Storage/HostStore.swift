@@ -22,14 +22,12 @@ public struct ClientPreferences: Codable, Equatable, Sendable {
 
 public final class HostStore: Sendable {
     private let service: String
-    private let suiteName: String?
     private let hostsKey = "xenon.hosts.v1"
     private let selectedHostKey = "xenon.selectedHost.v1"
     private let prefsKey = "xenon.prefs.v1"
 
-    public init(keychainService: String, suiteName: String? = nil) {
+    public init(keychainService: String) {
         self.service = keychainService
-        self.suiteName = suiteName
     }
 
     public static func live(keychainService: String = "io.nimbusdev.xenon") -> HostStore {
@@ -37,7 +35,7 @@ public final class HostStore: Sendable {
     }
 
     private func defaults() -> UserDefaults {
-        suiteName.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+        .standard
     }
 
     public func loadHosts() -> [HostProfile] {

@@ -1,6 +1,4 @@
-use std::path::Path;
-
-use xenon_core::{Registry, WorkspaceDot, WorkspaceId};
+use xenon_core::{Registry, WorkspaceDot, WorkspaceId, shorten_home};
 
 use crate::remote::protocol::{Dot, WorkspaceInfo};
 
@@ -23,7 +21,7 @@ pub fn list_workspaces(
             id: w.id.to_string(),
             name: w.name.clone(),
             open: true,
-            root: tilde(&w.root),
+            root: shorten_home(&w.root.to_string_lossy()),
             dot: dot.map(wire_dot),
             terminals,
         }
@@ -38,7 +36,7 @@ pub fn list_workspaces(
             id: w.id.to_string(),
             name: w.name.clone(),
             open: terminals > 0,
-            root: tilde(&w.root),
+            root: shorten_home(&w.root.to_string_lossy()),
             dot: dot.map(wire_dot),
             terminals,
         };
@@ -53,12 +51,4 @@ pub fn list_workspaces(
 
 pub fn parse_workspace_id(s: &str) -> Result<WorkspaceId, String> {
     s.parse().map_err(|_| "invalid workspace id".to_string())
-}
-
-pub fn tilde(path: &Path) -> String {
-    let path = path.display().to_string();
-    std::env::var("HOME")
-        .ok()
-        .and_then(|home| path.strip_prefix(&home).map(|rest| format!("~{rest}")))
-        .unwrap_or(path)
 }

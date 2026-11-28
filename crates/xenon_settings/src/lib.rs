@@ -1,11 +1,9 @@
-mod agents;
 mod edits;
 mod setters;
 mod values;
 
 pub use xenon_store::AppSettings;
 
-pub use agents::{skill_homes, skill_refresh_label, skill_subtitle};
 pub use setters::Surface;
 
 pub use xenon_store::{

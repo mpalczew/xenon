@@ -1,7 +1,8 @@
 # Xenon iOS & iPadOS native remote client
 
-Status: approved (2026-11-28). Sketches: zero-dependency CoreText + Swift core (A) and
-platform-native TextKit 2 + `formula-ios` (B).
+Status: implemented (2026-11-28, shipped on internal TestFlight). Sketches:
+zero-dependency CoreText + Swift core (A) and platform-native TextKit 2 + `formula-ios`
+(B).
 
 ## Problem
 
@@ -159,12 +160,13 @@ await session.runTask(workspaceID: workspace.id, label: task.label)
 MODULE.bazel / .bazelrc / .bazelignore  # Bazel + rules_swift + rules_apple + linux_ios (ignores crates/, target/)
 build_defs/
   BUILD.bazel                           # :linux_ios config_setting, AppDefaults.plist
-  ios.bzl                               # xenon_ios_app (<name>, <name>_linux, <name>_host)
+  ios.bzl                               # xenon_ios_app (<name>, <name>_linux)
   bundle_plist.bzl / ios_profiles.bzl   # version/build expansion + provisioning profiles
   linux_ios/*                           # adapted from ironscale; remote_actool.py fixed for iphone+ipad
+bin/
+  check                                 # unified Rust + iOS gate (runs iOS build via Mac `air` from Linux)
 scripts/
-  ios-build                             # bazel build --config=linux_ios -c opt //ios:Xenon_host
-  ios-testflight                        # rcodesign -> asc-upload-build.rb -> compliance -> michalp@gmail.com
+  ios/testflight                        # build + sign on `air` -> upload to TestFlight -> verify group
 ios/
   BUILD.bazel                           # XenonClient, XenonAppCode, XenonInfo, xenon_ios_app(name="Xenon")
   XenonClient/                          # Pure Swift 6 (NO UIKit, NO SwiftUI, zero 3rd-party packages)
@@ -183,14 +185,14 @@ ios/
     XenonApp.swift                      # @main WindowGroup (multi-scene on iPad) + Cmd shortcuts
     Info.plist / Xenon.entitlements     # NSAllowsArbitraryLoads=true, Camera, Multi-scene, Team FS3CWH8867
     Views/
-      RootShellView.swift               # Pairing gate + WorkspaceSplitView (iPad split / iPhone stack)
+      RootShellView.swift               # Pairing gate + calm 2-state iPad sidebar/56pt rail & iPhone stack
       PairingView.swift                 # VisionKit DataScannerViewController QR + 6-digit manual entry
-      WorkspaceDetailView.swift         # Terminals, Tasks + TaskPromptSheet, Worklist (iPad .inspector / iPhone push)
+      WorklistAndTasksViews.swift       # Worklist inspector/sheet + Tasks sheet & TaskPromptSheet
       TerminalSessionView.swift         # ComposerBar, PhotosPicker, QuickKeysBar, Live pill, options menu
     Terminal/
       TerminalSurfaceView.swift         # UIViewRepresentable wrapping TextKit 2 UITextView + CursorOverlayView
       TerminalScrollState.swift         # UI-owned origin/follow/rebase state (never written by XenonClient)
-      DirectKeyInputView.swift          # UIKeyInput + pressesBegan hardware keyboard responder (iPad/iPhone)
+      DirectKeyInputView.swift          # UIKeyInput + UIKeyCommand hardware keyboard responder (native key repeat)
 ```
 
 ### Core types and signatures
@@ -428,8 +430,17 @@ public final class XenonSession {
   `contentOffset` on prepend, deferring prepends until scroll settles (or swapping
   `TerminalSurfaceView`'s body to CoreText) is isolated to one file.
 
-## Next implementation step
+## Implementation notes
 
-Scaffold `MODULE.bazel`, `.bazelrc`, `.bazelignore`, `build_defs/` (with `families =
-["iphone", "ipad"]`), and a minimal `ios/XenonApp` target that compiles cleanly with
-`--config=linux_ios`, signs with `rcodesign`, and uploads a smoke build to TestFlight.
+Shipped in `ios/` and uploaded to internal TestFlight via `scripts/ios/testflight`.
+Notable refinements made during live iPad/iPhone testing:
+
+- **iPad layout:** Replaced `NavigationSplitView` with a calm 2-state sidebar (full 240
+  pt sidebar or 56 pt icon rail) and underline terminal tabs, matching desktop Xenon.
+- **Hardware keyboard:** `DirectKeyInputView` uses `UIKeyCommand` with
+  `wantsPriorityOverSystemBehavior = true` for native iPadOS OS key repeat on Backspace,
+  arrows, Return, Tab, and Ctrl chords.
+- **Persistence:** Remembers the user's input mode (Direct vs. Field) and reopens the
+  last active workspace/terminal tab if still live.
+- **Instant resize:** `xenon_term` hands PTY ownership to whichever device last sent
+  input or switched tabs rather than waiting for a 30 s idle timeout.

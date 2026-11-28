@@ -2,58 +2,35 @@ use std::path::PathBuf;
 
 use crate::ipc::{IpcRequest, OpenFileSpec};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CliCommand {
-    Paths(Vec<PathBuf>),
-    Open(OpenFileSpec),
-    Activate,
-    Pair,
-    /// `xenon quit [--end]`: close the window; with `--end`, end every terminal too.
-    Quit {
-        end: bool,
-    },
-}
-
-impl CliCommand {
-    pub fn to_request(&self) -> IpcRequest {
-        match self {
-            Self::Paths(paths) if paths.is_empty() => IpcRequest::Activate,
-            Self::Paths(paths) => IpcRequest::Open {
-                paths: paths.clone(),
-            },
-            Self::Open(spec) => IpcRequest::OpenFile(spec.clone()),
-            Self::Activate => IpcRequest::Activate,
-            Self::Pair => IpcRequest::Pair,
-            Self::Quit { end } => IpcRequest::Quit { end: *end },
-        }
-    }
-}
-
-pub fn parse_cli(args: impl IntoIterator<Item = String>) -> CliCommand {
+pub fn parse_cli(args: impl IntoIterator<Item = String>) -> IpcRequest {
     let args: Vec<String> = args.into_iter().collect();
     if args.first().is_some_and(|a| a == "open") {
         return parse_open(&args[1..]);
     }
     if args.first().is_some_and(|a| a == "pair") {
-        return CliCommand::Pair;
+        return IpcRequest::Pair;
     }
     if args.first().is_some_and(|a| a == "quit") {
-        return CliCommand::Quit {
+        return IpcRequest::Quit {
             end: args[1..].iter().any(|a| a == "--end"),
         };
     }
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        return CliCommand::Activate;
+        return IpcRequest::Activate;
     }
-    let paths = crate::parse_cli_paths(args);
+    let paths: Vec<PathBuf> = args
+        .into_iter()
+        .filter(|a| a != "--" && !a.starts_with('-'))
+        .map(abs_path)
+        .collect();
     if paths.is_empty() {
-        CliCommand::Activate
+        IpcRequest::Activate
     } else {
-        CliCommand::Paths(paths)
+        IpcRequest::Open { paths }
     }
 }
 
-fn parse_open(args: &[String]) -> CliCommand {
+fn parse_open(args: &[String]) -> IpcRequest {
     let mut raw: Option<String> = None;
     let mut workspace = std::env::var("XENON_WORKSPACE")
         .ok()
@@ -84,11 +61,11 @@ fn parse_open(args: &[String]) -> CliCommand {
         i += 1;
     }
     let Some(raw) = raw else {
-        return CliCommand::Activate;
+        return IpcRequest::Activate;
     };
     let (path, line, column) = split_location(&raw);
     let path = abs_path(path);
-    CliCommand::Open(OpenFileSpec {
+    IpcRequest::OpenFile(OpenFileSpec {
         path,
         line,
         column,

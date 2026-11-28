@@ -24,7 +24,9 @@ impl App {
         let (rows, error) = match self.load_workspace_tasks(ws) {
             Ok(loaded) => {
                 let rows = shared::task_rows(&loaded.set, &loaded.folder);
-                let error = rows.is_empty().then(|| shared::NO_TASKS.to_string());
+                let error = rows
+                    .is_empty()
+                    .then(|| "No tasks in .vscode/tasks.json".to_string());
                 (rows, error)
             }
             Err(error) => (Vec::new(), Some(error)),
@@ -46,7 +48,10 @@ impl App {
                 .cloned();
             let Some(chosen) = chosen else { return };
             if let Some(reason) = &chosen.unsupported {
-                app.toast_failed(shared::CANT_RUN, &format!("{}: {reason}", chosen.label));
+                app.toast_failed(
+                    "Can\u{2019}t run that task",
+                    &format!("{}: {reason}", chosen.label),
+                );
             } else {
                 app.launcher.close();
                 app.run_task_checked(ws, chosen.label, new_tab);
@@ -56,7 +61,7 @@ impl App {
         self.launcher.open(
             &self.win,
             Handlers {
-                placeholder: error.unwrap_or_else(|| shared::PICKER_PLACEHOLDER.to_string()),
+                placeholder: error.unwrap_or_else(|| "Run task\u{2026}".to_string()),
                 hint: "return runs  \u{b7}  ctrl+return runs in a new tab  \u{b7}  esc closes"
                     .into(),
                 options: Options {
@@ -80,7 +85,13 @@ impl App {
                         })
                         .collect();
                     *results_q.borrow_mut() = found.into_iter().map(|(i, _)| i).collect();
-                    let empty = shared::picker_empty_message(failed, query.is_empty());
+                    let empty = if failed {
+                        "No tasks loaded"
+                    } else if query.is_empty() {
+                        "No tasks in this workspace"
+                    } else {
+                        "No matching tasks"
+                    };
                     app.launcher.set_rows(palette_rows, empty);
                 }),
                 on_accept: Box::new(move |row| accept_plain(row, false)),
@@ -151,7 +162,7 @@ impl App {
                             .position(|(i, _)| choices[*i].value == *d || choices[*i].label == *d)
                     });
                     *results_q.borrow_mut() = found.into_iter().map(|(i, _)| i).collect();
-                    app.launcher.set_rows(rows, shared::NO_MATCHING_CHOICES);
+                    app.launcher.set_rows(rows, "No matching choices");
                     if let Some(at) = at {
                         app.launcher.select(at as u32);
                     }
@@ -190,7 +201,9 @@ impl TrustCard {
         title.set_xalign(0.0);
         title.set_wrap(true);
         title.add_css_class("heading");
-        let detail = gtk::Label::new(Some(shared::TRUST_DETAIL));
+        let detail = gtk::Label::new(Some(
+            "This folder\u{2019}s tasks.json asks to run these commands every time it opens. They run as you.",
+        ));
         detail.set_xalign(0.0);
         detail.set_wrap(true);
         detail.add_css_class("dim-label");
@@ -215,8 +228,8 @@ impl TrustCard {
         };
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         buttons.set_halign(gtk::Align::End);
-        buttons.append(&button(shared::TRUST_DENY, false));
-        buttons.append(&button(shared::TRUST_ALLOW, true));
+        buttons.append(&button("Don\u{2019}t allow", false));
+        buttons.append(&button("Allow", true));
         let hint = gtk::Label::new(Some(&format!(
             "{} allow  \u{b7}  {} don\u{2019}t allow  \u{b7}  asks again if tasks.json changes",
             Cmd::AllowFolderTasks.chord().unwrap_or_default(),

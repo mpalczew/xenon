@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Builds a bundle's Info.plist the way rules_apple's plisttool does, without a Mac.
-
-Merges the input plists (an error if two disagree on a key), substitutes $(VAR) and
-${VAR}, adds the platform keys Xcode writes (DT*, BuildMachineOSBuild, ...) from the
-xcode-info.json that setup-linux-ios.sh copies from the Mac, and writes a binary plist.
-"""
 import argparse
 import json
 import plistlib
@@ -50,7 +44,7 @@ def main():
             if k in merged and merged[k] != v:
                 sys.exit("%s: key %s conflicts between input plists" % (path, k))
             merged[k] = v
-    for path in a.partial:  # actool's partial plist: icon and accent color keys
+    for path in a.partial:
         with open(path, "rb") as f:
             for k, v in plistlib.load(f).items():
                 merged.setdefault(k, v)

@@ -25,10 +25,7 @@ use xenon_term::{Event, Exit, Terminals};
 
 pub use api::Pairing;
 pub use link::PhoneLink;
-pub use remote::{
-    DeviceRow, KEEP_AWAKE_DETAIL, KEEP_AWAKE_LABEL, RemoteStatus, ago, effective_port,
-    normalize_hostname,
-};
+pub use remote::{DeviceRow, RemoteStatus, ago, effective_port, normalize_hostname};
 pub(crate) use session::Conn;
 
 type Listener = Box<dyn Fn() + Send + Sync>;

@@ -10,7 +10,6 @@ impl Terminals {
         self.shared.links.send(id, Call::Attach(size));
     }
 
-    /// Bytes for the child: keys, pastes, mouse reports and the view's replies to queries.
     pub fn input(&self, id: TermId, bytes: &[u8]) {
         self.shared.links.send(id, Call::Input(bytes.to_vec()));
     }

@@ -8,7 +8,6 @@ def _ios_profiles_impl(repo_ctx):
         repo_ctx.symlink(found[0], "xenon.mobileprovision")
         has_profile = True
     else:
-        # Simulator builds do not need a provisioning profile; device/linux_ios builds check this file.
         repo_ctx.file("xenon.mobileprovision", "")
         has_profile = False
     repo_ctx.file("BUILD.bazel", "\n".join([

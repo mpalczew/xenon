@@ -1,10 +1,3 @@
-"""Links an iOS arm64 executable from a Linux host (clang driver + ld64.lld).
-
-Mirrors the flags rules_apple's link passes on a Mac (see docs/LINUX_IOS.md for the
-comparison): every static library -force_loaded, -ObjC, the Swift runtime from /usr/lib/swift,
--dead_strip, and extension entry flags for app extensions.
-"""
-
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@linux_ios_sdk//:config.bzl", "CLANG", "CLANG_RT", "LINK_SDK", "LLVM", "RESOURCE_DIR", "STAMP", "XCODE")
 
@@ -54,7 +47,7 @@ def _impl(ctx):
                 libs.append(f)
         pending = None
         for flag in li.user_link_flags:
-            if pending:  # the operand of -framework and friends
+            if pending:
                 pair = pending + " " + flag
                 pending = None
                 if pair not in seen:
@@ -72,7 +65,6 @@ def _impl(ctx):
     for f in libs:
         args.add("-Wl,-force_load," + f.path)
         inputs.append(f)
-    # Framework / library flags from objc_library sdk_frameworks and Swift autolink.
     args.add_all(flags)
     args.add("-lc++")
     args.add(CLANG_RT)

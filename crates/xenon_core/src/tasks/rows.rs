@@ -13,7 +13,6 @@ pub struct TaskRow {
     pub tag: Option<String>,
     pub group: Option<&'static str>,
     pub is_default: bool,
-    /// Why it cannot run here; such rows are listed dimmed.
     pub unsupported: Option<String>,
 }
 
@@ -33,16 +32,6 @@ impl TaskRow {
             .as_ref()
             .map(|_| "unsupported".to_string())
             .or_else(|| self.tag.clone())
-    }
-}
-
-pub fn picker_empty_message(load_failed: bool, query_empty: bool) -> &'static str {
-    if load_failed {
-        "No tasks loaded"
-    } else if query_empty {
-        "No tasks in this workspace"
-    } else {
-        "No matching tasks"
     }
 }
 

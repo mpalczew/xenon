@@ -12,8 +12,6 @@ public final class XenonSession {
     public private(set) var connection: ConnectionState = .disconnected
     public private(set) var preferences: ClientPreferences
 
-    // Per-actor state merged at the read boundary:
-    // HTTP writes `rawWorkspaces` / `rawTerminals`; WS writes `workspaceDots` / `tabDots`.
     private var rawWorkspaces: [Workspace] = []
     private var rawTerminals: [WorkspaceID: [TerminalTab]] = [:]
     private var workspaceDots: [WorkspaceID: ActivityDot] = [:]
@@ -24,7 +22,6 @@ public final class XenonSession {
     public private(set) var terminal: TerminalSnapshot = TerminalSnapshot()
     public private(set) var activeTaskPrompt: TaskPrompt?
     public private(set) var lastTaskStarted: TaskStarted?
-    public private(set) var activeClosedNotice: ClosedNotice?
     public private(set) var toastMessage: String?
 
     private var systemIsDark: Bool = true
@@ -63,8 +60,6 @@ public final class XenonSession {
             return nil
         }
     }
-
-    // MARK: - Lifecycle & Hosts
 
     public func start() async {
         guard let host = activeHost else { return }
@@ -145,8 +140,6 @@ public final class XenonSession {
         try? await refreshWorkspaces()
     }
 
-    // MARK: - REST
-
     public func refreshWorkspaces() async throws(RemoteError) {
         let (endpoint, token) = try activeCredentials()
         rawWorkspaces = try await transport.fetchWorkspaces(endpoint: endpoint, token: token)
@@ -209,8 +202,6 @@ public final class XenonSession {
         return try await transport.uploadImage(endpoint: endpoint, token: token, rawData: rawData)
     }
 
-    // MARK: - Terminal & Task Actions
-
     public var lastSavedSelection: TerminalSelection? {
         guard let hostID = activeHost?.id else { return nil }
         return store.loadLastSelection(for: hostID)
@@ -222,12 +213,9 @@ public final class XenonSession {
         if let hostID = activeHost?.id {
             store.saveLastSelection(selection, for: hostID)
         }
-        activeClosedNotice = nil
-        var buf = TerminalBuffer()
-        buf.clear()
         var styles = terminal.styles
         styles.reset(theme: styles.theme)
-        terminal = TerminalSnapshot(buffer: buf, styles: styles, lastFrameAt: nil)
+        terminal = TerminalSnapshot(buffer: TerminalBuffer(), styles: styles)
         await transport.send(.attach(workspaceID: workspaceID, tabID: tabID))
         if let lastFit {
             await transport.send(.fit(cols: lastFit.cols, rows: lastFit.rows))
@@ -313,8 +301,6 @@ public final class XenonSession {
         lastTaskStarted = nil
     }
 
-    // MARK: - Incoming Transport Events
-
     private func handleTransportEvent(_ event: TransportEvent) {
         switch event {
         case .state(let next):
@@ -329,11 +315,9 @@ public final class XenonSession {
 
     private func handleServerEvent(_ msg: WireServerEvent) {
         switch msg {
-        case .ready(let theme, let hostName, let build):
-            var styles = StyleTable(theme: theme)
-            styles.reset(theme: theme)
-            terminal = TerminalSnapshot(buffer: terminal.buffer, styles: styles, lastFrameAt: terminal.lastFrameAt)
-            updateActiveHostMetadata(hostName: hostName, build: build)
+        case .ready(let theme, let hostName, _):
+            terminal = TerminalSnapshot(buffer: terminal.buffer, styles: StyleTable(theme: theme))
+            updateActiveHostMetadata(hostName: hostName)
             Task {
                 await transport.send(.bandwidth(low: preferences.lowBandwidth))
                 await transport.send(.appearance(wireAppearance(for: preferences.appearance, systemIsDark: systemIsDark)))
@@ -348,21 +332,20 @@ public final class XenonSession {
         case .theme(let theme):
             var styles = terminal.styles
             styles.updateTheme(theme)
-            terminal = TerminalSnapshot(buffer: terminal.buffer, styles: styles, lastFrameAt: terminal.lastFrameAt)
+            terminal = TerminalSnapshot(buffer: terminal.buffer, styles: styles)
         case .styles(let added):
             var styles = terminal.styles
             styles.merge(added)
-            terminal = TerminalSnapshot(buffer: terminal.buffer, styles: styles, lastFrameAt: terminal.lastFrameAt)
+            terminal = TerminalSnapshot(buffer: terminal.buffer, styles: styles)
         case .lines(let delta):
             var buffer = terminal.buffer
             buffer.apply(delta)
-            terminal = TerminalSnapshot(buffer: buffer, styles: terminal.styles, lastFrameAt: Date())
+            terminal = TerminalSnapshot(buffer: buffer, styles: terminal.styles)
         case .dots(let wsDots, let wsID, let tDots):
             workspaceDots = wsDots
             tabDotsWorkspace = wsID
             tabDots = tDots
         case .closed(let notice):
-            activeClosedNotice = notice
             if notice == .revoked {
                 connection = .revoked
                 if let id = activeHost?.id { store.deleteToken(for: id) }
@@ -380,10 +363,9 @@ public final class XenonSession {
         }
     }
 
-    private func updateActiveHostMetadata(hostName: String, build: String) {
+    private func updateActiveHostMetadata(hostName: String) {
         guard var host = activeHost else { return }
         if !hostName.isEmpty { host.hostName = hostName }
-        host.serverBuild = build
         host.lastUsedAt = Date()
         activeHost = host
         if let idx = hosts.firstIndex(where: { $0.id == host.id }) {

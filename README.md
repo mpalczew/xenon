@@ -106,7 +106,7 @@ window. `xenon status` shows the window, the phone server and the terminal count
 cargo run -p xenon      # debug
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
-scripts/health              # full gate: fmt + dprint + clippy + shape + gtk-events
+bin/check               # full gate: Rust (fmt, shape, gtk-events, clippy), dprint, iOS
 ```
 
 ---
@@ -143,17 +143,20 @@ run agents this way—not vanity stars.
 
 ## Stack
 
-| Crate            | Role                                          |
-| ---------------- | --------------------------------------------- |
-| `xenon`          | The app: window, panes, terminals, editor     |
-| `xenon_core`     | Pure session / workspace / pane-tree model    |
-| `xenon_store`    | `~/.xenon` JSON persistence, CLI, open socket |
-| `xenon_settings` | Settings model                                |
-| `xenon_git`      | Git status model                              |
-| `xenon_finder`   | Ignore-respecting walk + fuzzy match          |
-| `xenon_prose`    | Markdown prose mode                           |
-| `xenon_term`     | Terminal holders and the client API           |
-| `xenon_phone`    | Phone server: remote HTTP, WebSocket, pairing |
+| Crate / dir        | Role                                              |
+| ------------------ | ------------------------------------------------- |
+| `xenon`            | The app: window, panes, terminals, editor         |
+| `xenon_core`       | Pure session / workspace / pane-tree model        |
+| `xenon_store`      | `~/.xenon` JSON persistence, CLI, open socket     |
+| `xenon_settings`   | Settings model                                    |
+| `xenon_git`        | Git status model                                  |
+| `xenon_finder`     | Ignore-respecting walk + fuzzy match              |
+| `xenon_prose`      | Markdown prose mode                               |
+| `xenon_worklist`   | Shared content-keyed workspace worklist           |
+| `xenon_term`       | Terminal holders and the client API               |
+| `xenon_phone`      | Phone server: remote HTTP, WebSocket, pairing     |
+| `xenon_eventcheck` | Compile-time GTK event-rule checker               |
+| `ios/`             | Native iOS & iPadOS remote client (Swift 6/Bazel) |
 
 Product: [`PRODUCT.md`](PRODUCT.md).
 
@@ -164,8 +167,8 @@ Product: [`PRODUCT.md`](PRODUCT.md).
 Issues and PRs that improve the multi-agent daily path are welcome. Prefer signal over
 volume—low-effort generated noise costs more than it helps.
 
-**Before you open a PR:** run `scripts/health`. Read [`PRODUCT.md`](PRODUCT.md) before
-chrome or positioning changes.
+**Before you open a PR:** run `bin/check`. Read [`PRODUCT.md`](PRODUCT.md) before chrome
+or positioning changes.
 
 ---
 

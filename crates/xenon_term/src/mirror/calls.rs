@@ -19,7 +19,6 @@ impl Mirror {
         });
     }
 
-    /// Read the mirrored terminal at its live edge, with its line numbering.
     pub fn read<R>(&self, f: impl FnOnce(&Term<Listener>, Numbering) -> R) -> R {
         let counted = locked(&self.inner.emu);
         f(&counted.emu.term, counted.numbering())

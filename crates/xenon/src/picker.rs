@@ -14,7 +14,6 @@ use xenon_finder::discover::{
 
 use crate::app::App;
 use crate::palette::{Handlers, Options, PaletteRow};
-use crate::sidebar::short_path;
 
 const DEBOUNCE: Duration = Duration::from_millis(60);
 
@@ -269,7 +268,7 @@ impl App {
                     let Some(app) = wc.upgrade() else { return };
                     let chosen = sc.results.borrow().get(row).cloned();
                     if let Some(c) = chosen {
-                        let mut text = short_path(&c.root.to_string_lossy());
+                        let mut text = xenon_core::shorten_home(&c.root.to_string_lossy());
                         if c.selectable() {
                             text.push('/');
                         }
@@ -321,7 +320,7 @@ impl App {
             .map(|c| PaletteRow {
                 title: c.name.clone(),
                 hits: hits(&c.name, query),
-                detail: Some(short_path(&c.root.to_string_lossy())),
+                detail: Some(xenon_core::shorten_home(&c.root.to_string_lossy())),
                 badge: c.badge().map(str::to_string),
                 enabled: c.selectable(),
             })

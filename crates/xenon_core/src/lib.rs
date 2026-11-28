@@ -37,3 +37,13 @@ pub use tasks::{
     Action, EditorInfo, Orchestrator, Panel, ResolvedTask, Reveal, TaskSet, folder_open_hash,
 };
 pub use workspace::{Active, Registry, WorkspaceRec};
+
+pub fn shorten_home(path: &str) -> String {
+    match std::env::var("HOME") {
+        Ok(home) if !home.is_empty() => match path.strip_prefix(&home) {
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("~{rest}"),
+            _ => path.to_string(),
+        },
+        _ => path.to_string(),
+    }
+}

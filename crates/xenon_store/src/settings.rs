@@ -64,10 +64,8 @@ impl WindowGeometry {
 pub struct AppSettings {
     pub editor_font_size: f32,
     pub terminal_font_size: f32,
-    pub ui_font_size: f32,
     pub editor_font_family: String,
     pub terminal_font_family: String,
-    pub ui_font_family: String,
     pub show_line_numbers: bool,
     pub wrap_prose: bool,
     pub wrap_code: bool,
@@ -88,10 +86,8 @@ impl Default for AppSettings {
         Self {
             editor_font_size: 14.0,
             terminal_font_size: 14.0,
-            ui_font_size: 14.0,
             editor_font_family: DEFAULT_FONT_FAMILY.into(),
             terminal_font_family: DEFAULT_FONT_FAMILY.into(),
-            ui_font_family: DEFAULT_UI_FONT_FAMILY.into(),
             show_line_numbers: true,
             wrap_prose: true,
             wrap_code: false,
@@ -109,4 +105,3 @@ impl Default for AppSettings {
 }
 
 pub const DEFAULT_FONT_FAMILY: &str = "Monospace";
-pub const DEFAULT_UI_FONT_FAMILY: &str = ".SystemUIFont";

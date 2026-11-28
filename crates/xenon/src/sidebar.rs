@@ -37,15 +37,6 @@ pub(crate) struct Sidebar {
     dragging: Rc<Cell<Option<usize>>>,
 }
 
-pub(crate) fn short_path(path: &str) -> String {
-    match std::env::var("HOME") {
-        Ok(home) if !home.is_empty() && path.starts_with(&home) => {
-            format!("~{}", &path[home.len()..])
-        }
-        _ => path.to_string(),
-    }
-}
-
 impl Sidebar {
     pub(crate) fn new(app: Weak<App>) -> Self {
         let list = gtk::ListBox::new();
@@ -227,7 +218,11 @@ impl Sidebar {
         rows.clear();
         for rec in &model.registry.workspaces {
             let line = Row::new();
-            line.set(None, &rec.name, &short_path(&rec.display_root()));
+            line.set(
+                None,
+                &rec.name,
+                &xenon_core::shorten_home(&rec.display_root()),
+            );
             line.stack();
             line.root.set_tooltip_text(Some(&rec.display_root()));
             let dot = gtk::Image::from_icon_name("media-record-symbolic");
@@ -334,7 +329,7 @@ impl Sidebar {
 }
 
 impl App {
-    pub(crate) fn reveal_dir(self: &Rc<Self>, _ws: WorkspaceId, dir: &std::path::Path) {
+    pub(crate) fn reveal_dir(self: &Rc<Self>, dir: &std::path::Path) {
         self.sidebar.root.set_visible(true);
         self.sidebar.files.reveal(dir);
     }

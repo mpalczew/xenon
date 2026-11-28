@@ -27,7 +27,6 @@ fn written((after, start): (String, usize)) -> Step {
     Step::Write { after, item }
 }
 
-/// Pure: what `op` does to `doc`. Keys resolve against `doc`; `Err` is a refusal.
 pub(super) fn plan(doc: &Doc, op: &Op) -> Result<Step> {
     Ok(match op {
         Op::SetDone { item, done } => {

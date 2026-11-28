@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Stand-in for swift-plugin-server: runs Xcode's swift-plugin-server on a Mac over ssh.
-
-The compiler finds placeholder lib<Module>.so files in a local plugin dir and asks this
-server to load them; we rewrite each loadPluginLibrary path to the Mac's .dylib and proxy
-the length-prefixed JSON messages both ways.
-"""
 import json, os, struct, subprocess, sys, threading
 
 HOST = os.environ.get("IOS_MACRO_HOST", "air")

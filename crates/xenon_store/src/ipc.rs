@@ -163,24 +163,3 @@ fn write_response(mut stream: &UnixStream, resp: IpcResponse) -> std::io::Result
     stream.write_all(b"\n")?;
     stream.flush()
 }
-
-pub(crate) fn parse_cli_paths(args: impl IntoIterator<Item = String>) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    for arg in args {
-        if arg == "--" {
-            continue;
-        }
-        if arg.starts_with('-') {
-            continue;
-        }
-        let path = PathBuf::from(&arg);
-        let abs = if path.is_absolute() {
-            path
-        } else {
-            cwd.join(path)
-        };
-        out.push(abs.canonicalize().unwrap_or(abs));
-    }
-    out
-}

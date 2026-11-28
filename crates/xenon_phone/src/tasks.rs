@@ -85,7 +85,7 @@ impl Phone {
             Ok(())
         })();
         if let Err(error) = started {
-            let msg = format!("{} \u{2014} {error}", shared::COULDNT_RUN);
+            let msg = format!("Couldn\u{2019}t run task \u{2014} {error}");
             self.send_to(conn, ServerMsg::Error { msg });
         }
     }

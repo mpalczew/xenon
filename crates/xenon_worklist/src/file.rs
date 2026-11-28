@@ -52,7 +52,6 @@ impl WorklistFile {
         }
     }
 
-    /// Writes if the file still holds `expected`; `false` means someone else wrote first.
     pub(super) fn write(&self, expected: Option<&[u8]>, updated: &[u8]) -> Result<bool> {
         let current = Self::new(&self.root)?;
         ensure!(current.path == self.path, "worklist path changed; retry");

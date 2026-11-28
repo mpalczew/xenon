@@ -1,7 +1,6 @@
 build --macos_minimum_os=14.0
 build --ios_minimum_os=26.0
 build --features=swift.enable_batch_mode
-build --features=apple.preserve_png_files
 build --features=swift.treat_warnings_as_errors
 
 common:quiet --noshow_progress --show_result=0 --ui_event_filters=-info

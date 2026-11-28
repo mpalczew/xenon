@@ -1,8 +1,5 @@
 import Foundation
 
-// Internal wire DTOs matching `crates/xenon_phone/src/remote/protocol.rs`.
-// None of these types are public; all decoding validates into domain types at the boundary.
-
 internal struct WirePairRequest: Encodable, Sendable {
     let code: String
     let label: String
@@ -62,7 +59,6 @@ internal struct WireTask: Decodable, Sendable {
     let label: String
     let detail: String?
     let command: String
-    let group: String?
     let `default`: Bool?
     let unsupported: String?
 
@@ -71,7 +67,6 @@ internal struct WireTask: Decodable, Sendable {
             label: label,
             detail: detail,
             command: command,
-            group: group,
             isDefault: `default` ?? false,
             unsupportedReason: unsupported
         )
@@ -219,7 +214,6 @@ internal struct WireCursor: Decodable, Sendable {
     }
 }
 
-/// Rust serde encodes `SpanWire = (String, u32)` as a 2-element JSON array.
 internal struct WireSpan: Decodable, Sendable {
     let text: String
     let styleID: UInt32
@@ -231,7 +225,6 @@ internal struct WireSpan: Decodable, Sendable {
     }
 }
 
-/// Rust serde encodes `LineWire = (u64, Vec<SpanWire>)` as a 2-element JSON array.
 internal struct WireLine: Decodable, Sendable {
     let number: UInt64
     let spans: [WireSpan]

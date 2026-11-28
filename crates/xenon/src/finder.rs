@@ -169,7 +169,7 @@ impl App {
         self.launcher.close();
         let path = session.root.join(&found.path);
         if found.is_dir {
-            self.reveal_dir(session.ws, &path);
+            self.reveal_dir(&path);
         } else {
             self.open_editor(session.ws, &path);
         }

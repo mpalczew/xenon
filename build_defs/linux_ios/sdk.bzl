@@ -1,12 +1,5 @@
-"""Repository rule: finds the Linux iOS toolchain set up by src/scripts/dev/setup-linux-ios.sh.
-
-Nothing here is user-specific. The root is $IRONTREND_IOS_HOME (default ~/.cache/ios-sdk);
-see docs/LINUX_IOS.md for the layout. On a Mac, or a machine without the setup, the
-repository still resolves (to an unavailable stub), so loading the build files never fails.
-"""
-
 def _impl(rctx):
-    home = rctx.getenv("IRONTREND_IOS_HOME") or (rctx.getenv("HOME") + "/.cache/ios-sdk")
+    home = rctx.getenv("XENON_IOS_HOME") or (rctx.getenv("HOME") + "/.cache/ios-sdk")
     swift = home + "/swift"
     ok = rctx.path(swift + "/usr/bin/swiftc").exists and rctx.path(home + "/sdk").exists
     plugin = rctx.path(Label("//build_defs/linux_ios:remote-plugin-server"))
@@ -57,7 +50,7 @@ def _impl(rctx):
 
 linux_ios_sdk = repository_rule(
     implementation = _impl,
-    environ = ["HOME", "IRONTREND_IOS_HOME", "PATH"],
+    environ = ["HOME", "XENON_IOS_HOME", "PATH"],
     local = True,
     attrs = {"_build": attr.label(default = "//build_defs/linux_ios:sdk.BUILD.tpl")},
 )

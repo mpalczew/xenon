@@ -102,7 +102,6 @@ pub enum Op {
     DeleteSection { section: SectionKey },
 }
 
-/// What `apply` did. `now` is the file as it is after the call: render it.
 pub struct Applied {
     pub now: Snapshot,
     pub effect: Effect,
@@ -111,8 +110,10 @@ pub struct Applied {
 pub enum Effect {
     /// Written. `item` is the added, replaced or moved item, for callers that keep
     /// tracking it. `undo` reverts this exact write.
-    Saved { item: Option<ItemKey>, undo: Undo },
-    /// Already in the requested state.
+    Saved {
+        item: Option<ItemKey>,
+        undo: Undo,
+    },
     Unchanged,
     /// The item or section no longer exists with that content. Nothing written.
     Gone,

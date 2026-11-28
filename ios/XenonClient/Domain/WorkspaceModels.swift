@@ -101,7 +101,6 @@ public struct WorkspaceTask: Identifiable, Hashable, Sendable {
     public let label: String
     public let detail: String?
     public let command: String
-    public let group: String?
     public let isDefault: Bool
     public let unsupportedReason: String?
 
@@ -109,14 +108,12 @@ public struct WorkspaceTask: Identifiable, Hashable, Sendable {
         label: String,
         detail: String?,
         command: String,
-        group: String?,
         isDefault: Bool,
         unsupportedReason: String?
     ) {
         self.label = label
         self.detail = detail
         self.command = command
-        self.group = group
         self.isDefault = isDefault
         self.unsupportedReason = unsupportedReason
     }

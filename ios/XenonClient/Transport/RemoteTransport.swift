@@ -17,8 +17,6 @@ internal actor RemoteTransport {
     private var socketTask: URLSessionWebSocketTask?
     private var loopTask: Task<Void, Never>?
     private var pathMonitor: NWPathMonitor?
-    private var currentEndpoint: HostEndpoint?
-    private var currentToken: String?
     private var lastPongAt: Date = Date()
 
     init() {
@@ -27,8 +25,6 @@ internal actor RemoteTransport {
         config.waitsForConnectivity = false
         self.session = URLSession(configuration: config)
     }
-
-    // MARK: - Pairing & REST
 
     func pair(target: PairingTarget, deviceLabel: String) async throws(RemoteError) -> (token: String, hostName: String) {
         var req = URLRequest(url: target.endpoint.url(path: "/pair"))
@@ -145,12 +141,8 @@ internal actor RemoteTransport {
         return decoded.path
     }
 
-    // MARK: - WebSocket Lifecycle
-
     func connect(endpoint: HostEndpoint, token: String, onEvent: @escaping @Sendable (TransportEvent) -> Void) {
         disconnect()
-        currentEndpoint = endpoint
-        currentToken = token
         startPathMonitor()
         loopTask = Task { [weak self] in
             await self?.runSocketLoop(endpoint: endpoint, token: token, onEvent: onEvent)
@@ -287,8 +279,6 @@ internal actor RemoteTransport {
             socketTask.cancel(with: .goingAway, reason: nil)
         }
     }
-
-    // MARK: - Helpers
 
     private func authedRequest(
         method: String,

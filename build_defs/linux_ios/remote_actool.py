@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Compiles asset catalogs and the Icon Composer .icon with actool on the Mac.
-
-actool exists only in Xcode, so this is the one remote step of the Linux iOS build. The
-inputs are copied to a directory named by their hash on the Mac and compiled there once
-(a second run of the same inputs reuses the result); Bazel also caches this action by its
-input hashes, so an unchanged catalog never reaches the Mac again.
-
-usage: remote_actool.py --out DIR --partial-plist FILE --min-os 26.0 --app-icon NAME
-       [--host air] -- INPUT_FILE...   (files inside *.xcassets / *.icon directories)
-"""
 import argparse
 import hashlib
 import os
@@ -44,7 +34,6 @@ def main():
     devices = a.target_device or ["iphone"]
 
     roots = catalog_roots(a.files)
-    # .icon first, as rules_apple orders them.
     roots.sort(key=lambda r: (not r.endswith(".icon"), r))
     stage = tempfile.mkdtemp(prefix="actool-in-")
     h = hashlib.sha256()

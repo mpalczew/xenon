@@ -3,7 +3,6 @@ import VisionKit
 import XenonClient
 
 struct PairingView: View {
-    let hasExistingHosts: Bool
     let onPair: (PairingTarget) async throws -> Void
 
     @State private var hostInput = ""

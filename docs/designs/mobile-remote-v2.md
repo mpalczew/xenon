@@ -1,6 +1,7 @@
 # Phone remote
 
-A web page served by Xenon lets you read and drive your terminals from a phone. Code:
+A web page served by Xenon lets you read and drive your terminals from a phone (see also
+the native iOS & iPadOS client in `docs/designs/ios-client.md`). Code:
 `crates/xenon_phone`: the server, its own process `xenon-phone.service`, with HTTP,
 WebSocket, pairing and frames in its private `remote` module.
 

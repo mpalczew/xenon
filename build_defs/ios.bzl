@@ -1,5 +1,3 @@
-"""xenon_ios_app: one declaration, two builds (rules_apple on macOS, linux_ios on Linux)."""
-
 load("@rules_apple//apple:ios.bzl", "ios_application")
 load("//build_defs/linux_ios:bundle.bzl", "linux_ios_application")
 
@@ -35,12 +33,4 @@ def xenon_ios_app(name, provisioning_profile = None, **kwargs):
             "//build_defs:linux_ios": [],
             "//conditions:default": ["@platforms//:incompatible"],
         }),
-    )
-    native.alias(
-        name = name + "_host",
-        actual = select({
-            "//build_defs:linux_ios": ":%s_linux" % name,
-            "//conditions:default": ":" + name,
-        }),
-        visibility = kwargs.get("visibility"),
     )

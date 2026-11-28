@@ -97,8 +97,7 @@ impl App {
     }
 
     pub(crate) fn no_workspace_toast(&self) {
-        let (title, detail) = shared::PICK_WORKSPACE;
-        self.toast_failed(title, detail);
+        self.toast_failed("Pick a workspace first", "This needs a home.");
     }
 
     pub(crate) fn run_build_task(self: &Rc<Self>) {
@@ -109,15 +108,14 @@ impl App {
         let loaded = match self.load_workspace_tasks(ws) {
             Ok(loaded) => loaded,
             Err(error) => {
-                self.toast_failed(shared::LOAD_FAILED, &error);
+                self.toast_failed("Couldn\u{2019}t load tasks", &error);
                 return;
             }
         };
         match choose_build_task(&loaded.set) {
             BuildChoice::Run(label) => self.run_task_checked(ws, label, false),
             BuildChoice::None => {
-                let (title, detail) = shared::NO_BUILD_TASK;
-                self.toast_failed(title, detail);
+                self.toast_failed("No build task", "Mark one with \"group\": \"build\".");
             }
             BuildChoice::Pick => self.open_task_picker(),
         }
@@ -132,7 +130,7 @@ impl App {
                 ..Start::default()
             },
         ) {
-            self.toast_failed(shared::COULDNT_RUN, &error);
+            self.toast_failed("Couldn\u{2019}t run task", &error);
         }
     }
 

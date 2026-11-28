@@ -35,15 +35,20 @@ impl App {
                     ..super::Start::default()
                 },
             ) {
-                self.toast_failed(shared::COULDNT_RUN_ON_OPEN, &error);
+                self.toast_failed("Couldn\u{2019}t run task on open", &error);
             }
         }
     }
 
     fn show_trust_prompt(self: &Rc<Self>, ws: WorkspaceId, loaded: &LoadedTasks, hash: String) {
         let lines = shared::trust_lines(&loaded.set, &loaded.folder);
+        let name = loaded
+            .folder
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         self.trust_card
-            .show(&shared::trust_title(&loaded.folder), &lines);
+            .show(&format!("Run tasks automatically in {name}?"), &lines);
         *self.tasks.trust.borrow_mut() = Some(TrustPrompt {
             ws,
             folder: loaded.folder.clone(),
@@ -70,7 +75,7 @@ impl App {
             return;
         }
         if let Err(error) = xenon_store::set_task_trust(&prompt.folder, &prompt.hash, allow) {
-            self.toast_failed(shared::COULDNT_SAVE_CHOICE, &error.to_string());
+            self.toast_failed("Couldn\u{2019}t save that choice", &error.to_string());
         }
         if allow && let Some(loaded) = current {
             self.run_folder_open(prompt.ws, &loaded.set);

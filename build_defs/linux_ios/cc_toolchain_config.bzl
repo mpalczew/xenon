@@ -1,11 +1,3 @@
-"""A C/C++/Objective-C toolchain for iOS, run from a Linux host (clang + the iOS SDK).
-
-objc_library (KSCrash) needs a cc toolchain that enables the `objc-compile` action; the
-Apple toolchain from apple_support needs Xcode, so this one is a small clang config.
-Linking is done by link_ios.bzl, not by this toolchain; the link actions are declared only so
-rules_cc is satisfied.
-"""
-
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")

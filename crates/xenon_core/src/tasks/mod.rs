@@ -7,7 +7,6 @@ mod question;
 mod resolve;
 mod rows;
 mod run;
-mod texts;
 mod trust;
 mod vars;
 
@@ -22,7 +21,6 @@ pub use question::*;
 pub use resolve::ResolvedTask;
 pub use rows::*;
 pub use run::*;
-pub use texts::*;
 pub use trust::folder_open_hash;
 pub use vars::EditorInfo;
 

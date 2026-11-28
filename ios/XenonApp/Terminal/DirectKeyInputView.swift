@@ -1,6 +1,12 @@
 import UIKit
 import XenonClient
 
+enum TerminalZoom {
+    case zoomIn
+    case zoomOut
+    case reset
+}
+
 /// Invisible `UIKeyInput` + `UIKeyCommand` responder for Direct terminal typing.
 /// Uses `UIKeyCommand` with `wantsPriorityOverSystemBehavior = true` so iPadOS delivers
 /// native OS hardware key-repeat for Backspace, Forward Delete, arrows, and PageUp/PageDown.
@@ -8,7 +14,7 @@ import XenonClient
 final class DirectKeyInputView: UIView, UIKeyInput {
     var onKey: ((TerminalKey) -> Void)?
     var onText: ((String) -> Void)?
-    var onZoom: ((Int) -> Void)? // -1 smaller, 0 reset, +1 larger
+    var onZoom: ((TerminalZoom) -> Void)?
 
     override var canBecomeFirstResponder: Bool { true }
     var hasText: Bool { true }
@@ -106,7 +112,7 @@ final class DirectKeyInputView: UIView, UIKeyInput {
     @objc private func handleCtrlC() { onKey?(.ctrlC) }
     @objc private func handleCtrlD() { onKey?(.ctrlD) }
     @objc private func handleCtrlU() { onKey?(.ctrlU) }
-    @objc private func handleZoomIn() { onZoom?(1) }
-    @objc private func handleZoomOut() { onZoom?(-1) }
-    @objc private func handleZoomReset() { onZoom?(0) }
+    @objc private func handleZoomIn() { onZoom?(.zoomIn) }
+    @objc private func handleZoomOut() { onZoom?(.zoomOut) }
+    @objc private func handleZoomReset() { onZoom?(.reset) }
 }

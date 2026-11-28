@@ -27,11 +27,3 @@ pub fn trust_lines(set: &TaskSet, folder: &Path) -> Vec<(String, String, &'stati
             .collect()
     })
 }
-
-pub fn trust_title(folder: &Path) -> String {
-    let name = folder
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    format!("Run tasks automatically in {name}?")
-}

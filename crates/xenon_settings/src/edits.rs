@@ -6,7 +6,6 @@ use crate::{DEFAULT_FONT_SIZE, ProseSettings, Surface, UiSettings};
 impl UiSettings {
     pub fn zoom(&mut self, surface: Surface, step: Option<f32>) {
         let current = match surface {
-            Surface::Ui => self.ui.size,
             Surface::Editor => self.editor.size,
             Surface::Terminal => self.terminal.size,
         };

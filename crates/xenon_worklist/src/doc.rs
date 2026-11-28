@@ -71,7 +71,6 @@ impl Doc {
         self.entries.iter().position(|entry| entry.key == *key)
     }
 
-    /// The section index a place names: `None` if gone, `Some(None)` for the top region.
     pub(super) fn region(&self, place: &Place) -> Option<Option<usize>> {
         match place {
             Place::Top => Some(None),
@@ -83,7 +82,6 @@ impl Doc {
         self.sections.iter().position(|section| section.key == *key)
     }
 
-    /// The regions that get a group: the top when it has items or there are no sections.
     pub(super) fn regions(&self) -> Vec<Option<usize>> {
         let top = self.sections.is_empty() || self.entries.iter().any(|e| e.section.is_none());
         top.then_some(None)

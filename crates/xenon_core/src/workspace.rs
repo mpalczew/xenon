@@ -20,7 +20,6 @@ impl WorkspaceRec {
         self.root.display().to_string()
     }
 
-    /// Register `root`, naming it after its final path component.
     pub fn new(root: PathBuf) -> Self {
         let name = root
             .file_name()

@@ -9,7 +9,7 @@ struct TerminalSurfaceView: UIViewRepresentable {
     let jumpToLiveToken: Int
     let onEvent: (TerminalSurfaceEvent) -> Void
     let onFollowChanged: (Bool) -> Void
-    let onZoom: (Int) -> Void
+    let onZoom: (TerminalZoom) -> Void
 
     func makeCoordinator() -> TerminalSurfaceCoordinator {
         TerminalSurfaceCoordinator(onEvent: onEvent, onFollowChanged: onFollowChanged, onZoom: onZoom)
@@ -111,7 +111,7 @@ final class TerminalContainerView: UIView {
 final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     var onEvent: (TerminalSurfaceEvent) -> Void
     var onFollowChanged: (Bool) -> Void
-    var onZoom: (Int) -> Void
+    var onZoom: (TerminalZoom) -> Void
 
     private weak var container: TerminalContainerView?
     private var scrollState = TerminalScrollState()
@@ -140,7 +140,7 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
     init(
         onEvent: @escaping (TerminalSurfaceEvent) -> Void,
         onFollowChanged: @escaping (Bool) -> Void,
-        onZoom: @escaping (Int) -> Void
+        onZoom: @escaping (TerminalZoom) -> Void
     ) {
         self.onEvent = onEvent
         self.onFollowChanged = onFollowChanged
@@ -248,7 +248,7 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
         let isScrolling = tv.isDragging || tv.isDecelerating
         let rebased = scrollState.rebaseIfNeeded(buffer: buf, isScrolling: isScrolling)
 
-        let attrString = buildAttributedWindow(buffer: buf, styles: styles)
+        let attrString = buildAttributedWindow(buffer: buf)
         let topUnheld = buf.heldRange.lowerBound > scrollState.originLine
             ? CGFloat(buf.heldRange.lowerBound - scrollState.originLine) * lh
             : 0
@@ -299,7 +299,7 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
         CATransaction.commit()
     }
 
-    private func buildAttributedWindow(buffer: TerminalBuffer, styles: StyleTable) -> NSAttributedString {
+    private func buildAttributedWindow(buffer: TerminalBuffer) -> NSAttributedString {
         guard buffer.hasFrame, !buffer.heldRange.isEmpty else { return NSAttributedString() }
         let out = NSMutableAttributedString()
         let lo = buffer.heldRange.lowerBound
@@ -410,8 +410,6 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
         tv.contentOffset.y = maxY
     }
 
-    // MARK: - UIScrollViewDelegate & UITextViewDelegate
-
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         if let tv = container?.textView {
             tv.pinToBottom = false
@@ -466,8 +464,6 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
         }
         return defaultAction
     }
-
-    // MARK: - Gestures & Fit
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
         guard let container else { return }

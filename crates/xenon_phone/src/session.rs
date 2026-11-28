@@ -126,19 +126,9 @@ impl Phone {
     }
 
     fn terminal_message(&self, conn: ConnId, msg: ClientMsg) {
-        let typed = matches!(msg, ClientMsg::Text { .. } | ClientMsg::Key { .. });
         let Some((view, mirror)) = locked(&self.conns).get(&conn).and_then(Conn::attached) else {
-            if typed {
-                eprintln!("xenon-phone input dropped conn={}: not attached", conn.0);
-            }
             return;
         };
-        if typed && mirror.is_gone() {
-            eprintln!(
-                "xenon-phone input dropped conn={}: terminal connection gone",
-                conn.0
-            );
-        }
         match msg {
             ClientMsg::Text { data } => mirror.input(&pty_text_bytes(&data)),
             ClientMsg::Key { key } => mirror.input(key.pty_bytes(mirror.modes().app_cursor)),
@@ -161,16 +151,8 @@ impl Phone {
                 },
             ),
             ClientMsg::Click { col, row } => click(&mirror, col, row),
-            ClientMsg::Fit { cols, rows, diag } => {
+            ClientMsg::Fit { cols, rows } => {
                 if let Some(size) = Size::new(cols, rows) {
-                    let detail: String = diag
-                        .as_deref()
-                        .unwrap_or("")
-                        .chars()
-                        .filter(|c| !c.is_control())
-                        .take(200)
-                        .collect();
-                    eprintln!("xenon-phone fit conn={} {cols}x{rows} {detail}", conn.0);
                     mirror.fit(size);
                     self.changed();
                 }
@@ -190,7 +172,6 @@ impl Phone {
         };
         let label = self.device_label(conn);
         let Ok(mirror) = self.terms.watch(info.id, &label) else {
-            eprintln!("xenon-phone attach conn={} failed", conn.0);
             self.closed_notice(conn);
             return;
         };
@@ -214,7 +195,6 @@ impl Phone {
                 mirror: Arc::clone(&mirror),
             });
         }
-        eprintln!("xenon-phone attach conn={} term={}", conn.0, info.id);
         mirror.wake();
         self.push_dots();
         self.changed();
@@ -240,7 +220,6 @@ impl Phone {
             .get_mut(&conn)
             .and_then(|c| c.attach.take());
         if let Some(a) = attach {
-            eprintln!("xenon-phone detach conn={} term={}", conn.0, a.term);
             a.mirror.stop();
         }
     }
