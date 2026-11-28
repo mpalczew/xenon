@@ -5,7 +5,7 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 
 mod app;
-mod builds_ui;
+mod builds;
 mod clipboard;
 mod command_palette;
 mod commands;

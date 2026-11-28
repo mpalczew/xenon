@@ -5,7 +5,7 @@
   folder to another disk fails. `PRODUCT.md`
 - Sidebar and header: healthy, tried by hand. Split header with an icon-only Workspaces
   | Files | Git switcher; main menu (with theme) in the sidebar header.
-  `docs/designs/sidebar-panels.md`, `docs/designs/header-trim.md`
+  `docs/designs/header-trim.md`
 - Markdown prose mode: task items show a stray bullet; shading of blank lines in code
   blocks is fixed (also inside list items) but not yet checked on screen; Enter inside a
   code block sometimes ends the block (cause unknown; suspected only inside a list

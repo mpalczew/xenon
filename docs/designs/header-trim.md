@@ -1,6 +1,7 @@
 # Header trim and Workspaces in the sidebar switcher
 
-Status: accepted. Follows `docs/designs/sidebar-panels.md`.
+Status: accepted. Replaces the earlier sidebar-panels design (Files | Git switcher under
+Workspaces), which is in git history.
 
 ## Problem
 

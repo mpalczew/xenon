@@ -16,7 +16,7 @@ use crate::theme;
 impl App {
     pub(crate) fn apply_theme(&self) {
         let ui = self.settings.borrow().clone();
-        adw::StyleManager::default().set_color_scheme(match ui.theme.mode {
+        adw::StyleManager::default().set_color_scheme(match ui.theme {
             ThemeMode::System => adw::ColorScheme::Default,
             ThemeMode::Light => adw::ColorScheme::ForceLight,
             ThemeMode::Dark => adw::ColorScheme::ForceDark,
@@ -199,7 +199,7 @@ pub(crate) fn build(gtk_app: &adw::Application) -> Rc<App> {
                 adw::ColorScheme::ForceDark => ThemeMode::Dark,
                 _ => ThemeMode::System,
             };
-            app.change_settings(|s| s.theme.mode = mode);
+            app.change_settings(|s| s.theme = mode);
         });
     });
     let weak = Rc::downgrade(&app);

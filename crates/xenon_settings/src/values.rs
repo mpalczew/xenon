@@ -34,19 +34,6 @@ pub(crate) fn clamp_size(size: f32) -> f32 {
 }
 
 #[derive(Clone, Debug)]
-pub struct ThemePreference {
-    pub mode: ThemeMode,
-}
-
-impl Default for ThemePreference {
-    fn default() -> Self {
-        Self {
-            mode: ThemeMode::System,
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
 pub struct UiSettings {
     pub editor: FaceFont,
     pub terminal: FaceFont,
@@ -57,7 +44,7 @@ pub struct UiSettings {
     pub prose: ProseSettings,
     pub vim_mode: bool,
     pub terminal_auto_close: TerminalAutoClose,
-    pub theme: ThemePreference,
+    pub theme: ThemeMode,
 }
 
 impl Default for UiSettings {
@@ -72,7 +59,7 @@ impl Default for UiSettings {
             prose: ProseSettings::default(),
             vim_mode: DEFAULT_VIM_MODE,
             terminal_auto_close: TerminalAutoClose::default(),
-            theme: ThemePreference::default(),
+            theme: ThemeMode::System,
         }
     }
 }
@@ -99,9 +86,7 @@ impl UiSettings {
             prose: sanitize_prose(settings.prose.clone()),
             vim_mode: settings.vim_mode,
             terminal_auto_close: settings.terminal_auto_close,
-            theme: ThemePreference {
-                mode: settings.theme,
-            },
+            theme: settings.theme,
         }
     }
 
@@ -119,7 +104,7 @@ impl UiSettings {
         settings.wrap_code = self.wrap_code;
         settings.prose = self.prose.clone();
         settings.vim_mode = self.vim_mode;
-        settings.theme = self.theme.mode;
+        settings.theme = self.theme;
         settings.terminal_auto_close = self.terminal_auto_close;
     }
 
