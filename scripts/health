@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$root"
-# shellcheck source=lib/checks.sh
-source "$root/scripts/lib/checks.sh"
-checks_all
+exec "$root/bin/check" "$@"

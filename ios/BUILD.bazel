@@ -1,0 +1,54 @@
+load("@rules_swift//swift:swift.bzl", "swift_library")
+load("//build_defs:bundle_plist.bzl", "bundle_plist")
+load("//build_defs:ios.bzl", "xenon_ios_app")
+
+swift_library(
+    name = "XenonClient",
+    srcs = glob(["XenonClient/**/*.swift"]),
+    module_name = "XenonClient",
+    copts = [
+        "-swift-version",
+        "6",
+        "-package-name",
+        "Xenon",
+    ],
+)
+
+swift_library(
+    name = "XenonAppCode",
+    srcs = glob(["XenonApp/**/*.swift"]),
+    module_name = "XenonApp",
+    copts = [
+        "-swift-version",
+        "6",
+        "-package-name",
+        "Xenon",
+    ],
+    deps = [":XenonClient"],
+)
+
+bundle_plist(
+    name = "XenonInfo",
+    src = "XenonApp/Info.plist",
+    bundle_name = "Xenon",
+    bundle_id = "io.nimbusdev.xenon",
+    marketing_version = "0.1.0",
+)
+
+xenon_ios_app(
+    name = "Xenon",
+    bundle_id = "io.nimbusdev.xenon",
+    families = [
+        "iphone",
+        "ipad",
+    ],
+    minimum_os_version = "26.0",
+    infoplists = [
+        ":XenonInfo",
+        "//build_defs:AppDefaults.plist",
+    ],
+    entitlements = "XenonApp/Xenon.entitlements",
+    resources = glob(["XenonApp/Assets.xcassets/**"]),
+    provisioning_profile = "@ios_profiles//:xenon.mobileprovision",
+    deps = [":XenonAppCode"],
+)

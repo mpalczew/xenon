@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Unified check for Xenon (Rust + formatting + iOS).
+# Succinct pass lines, verbose output only on failure, no extra printing.
+# Usage: bin/check [all|rust|format|ios]
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT" || exit 1
+OS="$(uname -s)"
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+
+sha() {
+  if command -v sha1sum >/dev/null 2>&1; then sha1sum; else shasum; fi
+}
+
+step() {
+  local gate="$1" name="$2" log rc=0
+  shift 2
+  log="$(mktemp)"
+  "$@" >"$log" 2>&1 || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    echo "✓ $gate: $name"
+  else
+    cat "$log"
+    echo "✗ $gate: $name"
+  fi
+  rm -f "$log"
+  return "$rc"
+}
+
+check_ios_hygiene() {
+  local bad=""
+  bad="$(find ios build_defs -type f 2>/dev/null | grep -E '(Tests?\.swift$|UITests|/Tests/)' || true)"
+  if [ -n "$bad" ]; then
+    echo "$bad"
+    echo "tests are not allowed in ios/ or build_defs/"
+    return 1
+  fi
+  bad="$(grep -rnE '^import[[:space:]]+(UIKit|SwiftUI)\b' ios/XenonClient 2>/dev/null || true)"
+  if [ -n "$bad" ]; then
+    echo "$bad"
+    echo "XenonClient must not import UIKit or SwiftUI"
+    return 1
+  fi
+}
+
+run_ios_on_mac() {
+  local host="${CHECK_MAC_HOST:-air}"
+  local ssh_opts=(-o BatchMode=yes -o ConnectTimeout=5)
+  local dir="Library/Caches/xenon-remote/$(hostname -s)-$(basename "$PWD")-$(printf %s "$PWD" | sha | cut -c1-8)"
+  ssh "${ssh_opts[@]}" "$host" "mkdir -p \"$dir\"" || return 1
+  rsync -az --delete \
+    --exclude='.git' --exclude='target' --exclude='crates' --exclude='.cache' --exclude='bazel-*' --exclude='xcode.bazelrc' \
+    -e "ssh ${ssh_opts[*]}" \
+    ./ "$host:$dir/" || return 1
+  ssh "${ssh_opts[@]}" "$host" "cd \"$dir\" && bin/check ios-build"
+}
+
+gate_rust() {
+  step rust fmt cargo fmt --all --check &&
+    step rust shape scripts/check-rust-shape &&
+    step rust gtk-events cargo run -q -p xenon_eventcheck &&
+    step rust clippy cargo clippy --workspace --all-targets -- -D warnings -D clippy::cognitive_complexity
+}
+
+gate_format() {
+  step format dprint dprint check
+}
+
+gate_ios_build() {
+  step ios build bazel build --config=quiet --config=sim //ios:Xenon
+}
+
+gate_ios() {
+  step ios hygiene check_ios_hygiene || return 1
+  if [ "$OS" = Darwin ]; then
+    gate_ios_build
+    return $?
+  fi
+  local ios_home="${XENON_IOS_HOME:-$HOME/.cache/ios-sdk}"
+  if command -v bazel >/dev/null 2>&1 && [ -d "$ios_home/sdk" ]; then
+    step ios build env PATH="$ios_home/swift/usr/bin:$PATH" bazel build --config=quiet --config=linux_ios //ios:Xenon_linux
+    return $?
+  fi
+  run_ios_on_mac
+}
+
+want="${1:-all}"
+case "$want" in
+  all)
+    rc=0
+    gate_rust || rc=1
+    gate_format || rc=1
+    gate_ios || rc=1
+    exit "$rc"
+    ;;
+  rust) gate_rust ;;
+  format) gate_format ;;
+  ios) gate_ios ;;
+  ios-build) gate_ios_build ;;
+  *)
+    echo "usage: bin/check [all|rust|format|ios]" >&2
+    exit 2
+    ;;
+esac

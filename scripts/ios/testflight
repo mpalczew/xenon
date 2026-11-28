@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Build signed iOS release IPA and upload to App Store Connect internal TestFlight.
+# Usage: scripts/ios/testflight [--no-upload] [--build-number N]
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT"
+
+NO_UPLOAD=0
+BUILD_NUM="${BUILD_NUMBER:-1}"
+APP_ID="6840422270"
+TESTER="${BETA_TESTER:-michalp@gmail.com}"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --no-upload) NO_UPLOAD=1; shift ;;
+    --build-number) BUILD_NUM="$2"; shift 2 ;;
+    *) echo "usage: scripts/ios/testflight [--no-upload] [--build-number N]" >&2; exit 2 ;;
+  esac
+done
+
+SIGN_DIR="${XENON_SIGNING_DIR:-$HOME/.xenon-signing}"
+[ -f "$SIGN_DIR/asc.env" ] && { set -a; # shellcheck disable=SC1091
+  . "$SIGN_DIR/asc.env"; set +a; }
+
+if [ "$(uname -s)" != Darwin ]; then
+  HOST="${CHECK_MAC_HOST:-air}"
+  DIR="Library/Caches/xenon-release"
+  ssh -o BatchMode=yes "$HOST" "mkdir -p \"$DIR\""
+  rsync -az --delete \
+    --exclude='.git' --exclude='target' --exclude='crates' --exclude='.cache' --exclude='bazel-*' \
+    ./ "$HOST:$DIR/"
+  args=("--build-number" "$BUILD_NUM")
+  [ "$NO_UPLOAD" = 1 ] && args+=("--no-upload")
+  exec ssh -o BatchMode=yes "$HOST" "cd \"$DIR\" && export PATH=\"\$HOME/.local/bin:/opt/homebrew/bin:\$PATH\" && scripts/ios/testflight ${args[*]}"
+fi
+
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+KEYCHAIN="${XENON_BUILD_KEYCHAIN:-$HOME/.ironscale-signing/ironscale-build.keychain-db}"
+PW_FILE="${XENON_KEYCHAIN_PW_FILE:-$HOME/.ironscale-signing/passwords.txt}"
+PROFILE="${XENON_PROVISIONING_PROFILE:-$SIGN_DIR/profile.mobileprovision}"
+SIGN_ID="Apple Distribution: Michal Palczewski (FS3CWH8867)"
+
+if [ -f "$KEYCHAIN" ] && [ -f "$PW_FILE" ]; then
+  security unlock-keychain -p "$(sed -n 's/^PW=//p' "$PW_FILE")" "$KEYCHAIN"
+fi
+
+bazel build --config=device --features=disable_legacy_signing \
+  --define=build_number="$BUILD_NUM" --output_groups=+combined_dossier_zip //ios:Xenon
+
+DOSSIER_ZIP="$(bazel cquery --config=device --features=disable_legacy_signing \
+  --define=build_number="$BUILD_NUM" --output_groups=combined_dossier_zip //ios:Xenon --output=files 2>/dev/null | head -1)"
+
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+unzip -q "$DOSSIER_ZIP" -d "$STAGE/unpacked"
+APP="$STAGE/unpacked/bundle/Payload/Xenon.app"
+ENTITLEMENTS="$(find "$STAGE/unpacked/dossier" -name '*.entitlements' | head -1)"
+cp "$PROFILE" "$APP/embedded.mobileprovision"
+
+codesign_args=(--force --sign "$SIGN_ID" --generate-entitlement-der --entitlements "$ENTITLEMENTS")
+[ -f "$KEYCHAIN" ] && codesign_args+=(--keychain "$KEYCHAIN")
+codesign "${codesign_args[@]}" "$APP"
+codesign --verify --strict "$APP"
+
+mkdir -p "$ROOT/.cache/release-ipa"
+IPA="$ROOT/.cache/release-ipa/Xenon-${BUILD_NUM}.ipa"
+rm -f "$IPA"
+(cd "$STAGE/unpacked/bundle" && zip -qry "$IPA" Payload)
+
+if [ "$NO_UPLOAD" = 1 ]; then
+  echo "built $IPA"
+  exit 0
+fi
+
+: "${ASC_KEY_ID:?set ASC_KEY_ID in env or $SIGN_DIR/asc.env}"
+: "${ASC_ISSUER_ID:?set ASC_ISSUER_ID in env or $SIGN_DIR/asc.env}"
+xcrun altool --upload-app -f "$IPA" --type ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+# Ensure an internal TestFlight group exists with automatic distribution for TESTER.
+APP_ID="$APP_ID" TESTER="$TESTER" ASC_KEY_ID="$ASC_KEY_ID" ASC_ISSUER_ID="$ASC_ISSUER_ID" ruby -ropenssl -rjson -rnet/http -ruri -rbase64 -e '
+key_id = ENV.fetch("ASC_KEY_ID")
+issuer = ENV.fetch("ASC_ISSUER_ID")
+app_id = ENV.fetch("APP_ID")
+tester_email = ENV.fetch("TESTER")
+ec = OpenSSL::PKey::EC.new(File.read(File.expand_path("~/.appstoreconnect/private_keys/AuthKey_#{key_id}.p8")))
+b64u = ->(s) { Base64.urlsafe_encode64(s, padding: false) }
+hdr = b64u.call({ alg: "ES256", kid: key_id, typ: "JWT" }.to_json)
+now = Time.now.to_i
+pay = b64u.call({ iss: issuer, iat: now, exp: now + 900, aud: "appstoreconnect-v1" }.to_json)
+sig_der = ec.dsa_sign_asn1(OpenSSL::Digest::SHA256.digest("#{hdr}.#{pay}"))
+raw_sig = OpenSSL::ASN1.decode(sig_der).value.map { |v| v.value.to_s(2).rjust(32, "\x00")[-32, 32] }.join
+jwt = "#{hdr}.#{pay}.#{b64u.call(raw_sig)}"
+
+api = ->(method, path, body = nil) do
+  uri = URI("https://api.appstoreconnect.apple.com#{path}")
+  req = Net::HTTP.const_get(method.capitalize).new(uri)
+  req["Authorization"] = "Bearer #{jwt}"
+  req["Content-Type"] = "application/json" if body
+  req.body = body.to_json if body
+  res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.request(req) }
+  data = res.body && !res.body.empty? ? JSON.parse(res.body) : {}
+  [res.code.to_i, data]
+end
+
+_, groups = api.call(:get, "/v1/apps/#{app_id}/betaGroups")
+group = (groups["data"] || []).find { |g| g.dig("attributes", "isInternalGroup") }
+if group.nil?
+  code, res = api.call(:post, "/v1/betaGroups", {
+    data: {
+      type: "betaGroups",
+      attributes: {
+        name: "Internal",
+        isInternalGroup: true,
+        hasAccessToAllBuilds: true
+      },
+      relationships: { app: { data: { type: "apps", id: app_id } } }
+    }
+  })
+  abort "create betaGroup failed #{code}: #{res}" unless code == 201
+  group = res["data"]
+  puts "created internal TestFlight group #{group["id"]}"
+end
+
+_, users = api.call(:get, "/v1/users?filter[username]=#{URI.encode_www_form_component(tester_email)}")
+if (user = (users["data"] || []).first)
+  api.call(:post, "/v1/betaGroups/#{group["id"]}/relationships/betaTesters", {
+    data: [{ type: "betaTesters", id: user["id"] }]
+  })
+end
+puts "TestFlight internal group ready (#{group["id"]})"
+'

@@ -1,0 +1,24 @@
+--- a/apple/internal/resource_actions/actool.bzl
++++ b/apple/internal/resource_actions/actool.bzl
+@@ -163,21 +163,6 @@
+         minimum_os_version,
+         xcode_config):
+     """Validates that the asset files contain only standard app icon sets."""
+-
+-    min_os_version_26_or_later = (
+-        apple_common.dotted_version(minimum_os_version) >=
+-        apple_common.dotted_version("26.0")
+-    )
+-
+-    if min_os_version_26_or_later and icon_files:
+-        fail("""
+-Legacy .appiconset files should not be used on iOS/macOS/watchOS 26+.
+-
+-These platforms prefer Icon Composer .icon bundles. .appiconset files are only needed for \
+-rendering icons in iOS/macOS/watchOS prior to 26.
+-
+-Found the following legacy .appiconset files: {xcasset_appicon_files}
+-""".format(xcasset_appicon_files = icon_files))
+ 
+     bundling_support.ensure_single_xcassets_type(
+         extension = "appiconset",

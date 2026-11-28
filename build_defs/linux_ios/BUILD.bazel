@@ -1,0 +1,11 @@
+# Building iOS on a Linux host: toolchains live in the @linux_ios_sdk repository
+# (sdk.bzl); this package holds the tools they and the rules use.
+exports_files([
+    "swift_version.txt",
+    "remote-plugin-server",
+    "sdk.BUILD.tpl",
+    "info_plist.py",
+    "entitlements.py",
+    "remote_actool.py",
+    "bundle_tool.py",
+])

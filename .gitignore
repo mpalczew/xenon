@@ -1,3 +1,6 @@
 /target
 /tmp/
 /.worktrees/
+/.cache/
+/bazel-*
+/xcode.bazelrc

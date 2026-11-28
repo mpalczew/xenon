@@ -1,0 +1,13 @@
+exports_files(["AppDefaults.plist"])
+
+config_setting(
+    name = "linux_ios",
+    values = {"define": "linux_ios=1"},
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "ios_device",
+    values = {"define": "ios_device=1"},
+    visibility = ["//visibility:public"],
+)

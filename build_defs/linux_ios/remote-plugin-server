@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Stand-in for swift-plugin-server: runs Xcode's swift-plugin-server on a Mac over ssh.
+
+The compiler finds placeholder lib<Module>.so files in a local plugin dir and asks this
+server to load them; we rewrite each loadPluginLibrary path to the Mac's .dylib and proxy
+the length-prefixed JSON messages both ways.
+"""
+import json, os, struct, subprocess, sys, threading
+
+HOST = os.environ.get("IOS_MACRO_HOST", "air")
+DEV = "/Applications/Xcode.app/Contents/Developer"
+REMOTE_DIR = DEV + "/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins"
+SERVER = DEV + "/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-plugin-server"
+
+def read_msg(f):
+    head = f.read(8)
+    if len(head) < 8:
+        return None
+    (n,) = struct.unpack("<Q", head)
+    return f.read(n)
+
+def write_msg(f, body):
+    f.write(struct.pack("<Q", len(body)) + body)
+    f.flush()
+
+def main():
+    p = subprocess.Popen(["ssh", "-T", "-o", "BatchMode=yes", HOST, SERVER],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    def back():
+        while (m := read_msg(p.stdout)) is not None:
+            write_msg(sys.stdout.buffer, m)
+        os._exit(0)
+    threading.Thread(target=back, daemon=True).start()
+    while (m := read_msg(sys.stdin.buffer)) is not None:
+        msg = json.loads(m)
+        load = msg.get("loadPluginLibrary")
+        if load:
+            name = os.path.basename(load["libraryPath"])
+            load["libraryPath"] = REMOTE_DIR + "/" + name.rsplit(".", 1)[0] + ".dylib"
+            m = json.dumps(msg).encode()
+        write_msg(p.stdin, m)
+    p.stdin.close()
+    p.wait()
+
+main()

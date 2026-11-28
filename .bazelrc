@@ -1,0 +1,32 @@
+build --macos_minimum_os=14.0
+build --ios_minimum_os=26.0
+build --features=swift.enable_batch_mode
+build --features=apple.preserve_png_files
+build --features=swift.treat_warnings_as_errors
+
+common:quiet --noshow_progress --show_result=0 --ui_event_filters=-info
+
+build:sim --ios_multi_cpus=sim_arm64
+
+build:device --ios_multi_cpus=arm64
+build:device --compilation_mode=opt
+build:device --ios_signing_cert_name="Apple Distribution: Michal Palczewski (FS3CWH8867)"
+build:device --define=apple.add_debugger_entitlement=false
+build:device --define=ios_device=1
+
+startup --host_jvm_args=-Xmx2g
+build --local_resources=cpu=HOST_CPUS*0.5
+build --local_resources=memory=HOST_RAM*0.5
+build --jobs=6
+build --experimental_total_worker_memory_limit_mb=3072
+build --experimental_shrink_worker_pool
+
+try-import %workspace%/xcode.bazelrc
+
+# iOS from a Linux host using ~/.cache/ios-sdk + ld64.lld-22.
+build:linux_ios --platforms=@apple_support//platforms:ios_arm64
+build:linux_ios --extra_toolchains=@linux_ios_sdk//:swift_ios_arm64_toolchain,@linux_ios_sdk//:cc_ios_arm64_toolchain
+build:linux_ios --define=linux_ios=1
+build:linux_ios --apple_platform_type=ios
+build:linux_ios --repo_env=CC=clang
+build:linux_ios --repo_env=PATH
