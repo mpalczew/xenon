@@ -35,8 +35,33 @@ struct TerminalSurfaceView: UIViewRepresentable {
 }
 
 @MainActor
+final class TerminalTextView: UITextView {
+    var pinToBottom: Bool = true
+    var pinnedOffsetY: CGFloat?
+
+    /// Never let UITextView auto-scroll to `selectedRange` ({0, 0}) when `textStorage` updates.
+    override func scrollRangeToVisible(_ range: NSRange) {}
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard !isDragging, !isDecelerating else { return }
+        let maxY = max(0, contentSize.height - bounds.height)
+        if pinToBottom {
+            if abs(contentOffset.y - maxY) > 0.5 {
+                contentOffset.y = maxY
+            }
+        } else if let target = pinnedOffsetY {
+            let clamped = min(max(0, target), maxY)
+            if abs(contentOffset.y - clamped) > 0.5 {
+                contentOffset.y = clamped
+            }
+        }
+    }
+}
+
+@MainActor
 final class TerminalContainerView: UIView {
-    let textView = UITextView(usingTextLayoutManager: true)
+    let textView = TerminalTextView(usingTextLayoutManager: true)
     let cursorView = UIView()
     let directInput = DirectKeyInputView()
     var onLayoutChanged: (() -> Void)?
@@ -233,20 +258,41 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
         let oldOffsetY = tv.contentOffset.y
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        tv.textContainerInset = UIEdgeInsets(top: padY + topUnheld, left: padX, bottom: padY + bottomUnheld, right: padX)
+        let newInset = UIEdgeInsets(top: padY + topUnheld, left: padX, bottom: padY + bottomUnheld, right: padX)
+        if tv.textContainerInset != newInset {
+            tv.textContainerInset = newInset
+        }
         tv.textStorage.beginEditing()
         tv.textStorage.setAttributedString(attrString)
         tv.textStorage.endEditing()
-        tv.isScrollEnabled = !buf.isAltScreen
+        if let tlm = tv.textLayoutManager {
+            tlm.ensureLayout(for: tlm.documentRange)
+        }
+        if tv.isScrollEnabled != !buf.isAltScreen {
+            tv.isScrollEnabled = !buf.isAltScreen
+        }
         altWheelPan?.isEnabled = buf.isAltScreen
 
+        let targetOffset: CGFloat?
         if rebased > 0 && !scrollState.follow {
-            tv.contentOffset.y = max(0, oldOffsetY - CGFloat(rebased) * lh)
+            targetOffset = max(0, oldOffsetY - CGFloat(rebased) * lh)
         } else if epochChanged, let anchor = buf.lastAnchor, !scrollState.follow {
             let targetLine = anchor >= scrollState.originLine ? anchor - scrollState.originLine : 0
-            tv.contentOffset.y = max(0, CGFloat(targetLine) * lh)
-        } else if scrollState.follow && !isScrolling {
+            targetOffset = max(0, CGFloat(targetLine) * lh)
+        } else if !scrollState.follow && !isScrolling {
+            targetOffset = oldOffsetY
+        } else {
+            targetOffset = nil
+        }
+
+        tv.pinToBottom = scrollState.follow && !isScrolling
+        tv.pinnedOffsetY = targetOffset
+        tv.layoutIfNeeded()
+        if tv.pinToBottom {
             scrollToBottom(tv)
+        } else if let targetOffset {
+            let maxY = max(0, tv.contentSize.height - tv.bounds.height)
+            tv.contentOffset.y = min(max(0, targetOffset), maxY)
         }
         updateCursor(buffer: buf, theme: theme)
         CATransaction.commit()
@@ -351,21 +397,25 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
     private func jumpToLive() {
         guard let tv = container?.textView else { return }
         scrollState.follow = true
+        tv.pinToBottom = true
+        tv.pinnedOffsetY = nil
         onFollowChanged(true)
         scrollToBottom(tv)
         emitScrollReport(tv, force: true)
     }
 
     private func scrollToBottom(_ tv: UITextView) {
-        let totalHeight = padY * 2 + CGFloat(currentSnapshot.buffer.bottomLine >= scrollState.originLine
-            ? currentSnapshot.buffer.bottomLine - scrollState.originLine : 0) * lineHeight
-        let maxY = max(0, totalHeight - tv.bounds.height)
+        let maxY = max(0, tv.contentSize.height - tv.bounds.height)
         tv.contentOffset.y = maxY
     }
 
     // MARK: - UIScrollViewDelegate & UITextViewDelegate
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        if let tv = container?.textView {
+            tv.pinToBottom = false
+            tv.pinnedOffsetY = nil
+        }
         if scrollState.follow {
             scrollState.follow = false
             onFollowChanged(false)
@@ -388,6 +438,10 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
     private func handleScrollSettled(_ scrollView: UIScrollView) {
         let bottomGap = (scrollView.contentSize.height - scrollView.bounds.height) - scrollView.contentOffset.y
         let atBottom = bottomGap <= lineHeight * 1.5
+        if let tv = container?.textView {
+            tv.pinToBottom = atBottom
+            tv.pinnedOffsetY = atBottom ? nil : scrollView.contentOffset.y
+        }
         if atBottom != scrollState.follow {
             scrollState.follow = atBottom
             onFollowChanged(atBottom)

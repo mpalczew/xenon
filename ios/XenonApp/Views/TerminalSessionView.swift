@@ -7,13 +7,14 @@ import XenonClient
 struct TerminalSessionView: View {
     let session: XenonSession
     let workspace: Workspace
-    let tab: TerminalTab
-    @Binding var showWorklistInspector: Bool
-    let onSelectTab: (TerminalSelection) -> Void
-    let onClosed: () -> Void
+    @Binding var selectedTab: TerminalSelection?
+    let showWorkspacePrefix: Bool
+    let isPhone: Bool
+    let onBack: () -> Void
+    let onToggleWorklist: () -> Void
+    let onOpenTasks: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openURL) private var openURL
 
     @State private var inputMode: TerminalInputMode = GCKeyboard.coalesced != nil ? .direct : .field
@@ -24,8 +25,22 @@ struct TerminalSessionView: View {
     @State private var isFollowing = true
     @State private var jumpToLiveToken = 0
 
+    private var tabs: [TerminalTab] {
+        session.terminals(for: workspace.id)
+    }
+
+    private var activeTab: TerminalTab? {
+        if let sel = selectedTab, sel.workspaceID == workspace.id {
+            return tabs.first(where: { $0.tabID == sel.tabID })
+                ?? TerminalTab(tabID: sel.tabID, title: nil, cwd: workspace.rootPath, dot: nil)
+        }
+        return tabs.first
+    }
+
     var body: some View {
         VStack(spacing: 0) {
+            quietTopBar
+
             if let banner = session.reconnectBanner {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
@@ -33,109 +48,190 @@ struct TerminalSessionView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
-                .background(Color.orange.opacity(0.2))
+                .background(Color.orange.opacity(0.18))
             }
 
-            if session.activeClosedNotice == .tabClosed {
-                HStack {
-                    Text("This terminal was closed.")
-                        .font(.footnote)
-                    Spacer()
-                    Button("Back") { onClosed() }
-                        .font(.footnote.weight(.semibold))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Color.red.opacity(0.18))
-            }
-
-            ZStack(alignment: .bottomTrailing) {
-                TerminalSurfaceView(
-                    snapshot: session.terminal,
-                    inputMode: inputMode,
-                    fontSize: CGFloat(session.preferences.fontSize),
-                    jumpToLiveToken: jumpToLiveToken,
-                    onEvent: { event in
-                        if case .openLink(let url) = event {
-                            openURL(url)
-                        } else {
-                            Task { await session.handle(event) }
+            if let tab = activeTab {
+                ZStack(alignment: .bottomTrailing) {
+                    TerminalSurfaceView(
+                        snapshot: session.terminal,
+                        inputMode: inputMode,
+                        fontSize: CGFloat(session.preferences.fontSize),
+                        jumpToLiveToken: jumpToLiveToken,
+                        onEvent: { event in
+                            if case .openLink(let url) = event {
+                                openURL(url)
+                            } else {
+                                Task { await session.handle(event) }
+                            }
+                        },
+                        onFollowChanged: { following in
+                            isFollowing = following
+                        },
+                        onZoom: { delta in
+                            if delta == 0 {
+                                session.setFontSize(14)
+                            } else {
+                                session.setFontSize(session.preferences.fontSize + Double(delta))
+                            }
                         }
-                    },
-                    onFollowChanged: { following in
-                        isFollowing = following
-                    },
-                    onZoom: { delta in
-                        if delta == 0 {
-                            session.setFontSize(14)
-                        } else {
-                            session.setFontSize(session.preferences.fontSize + Double(delta))
+                    )
+
+                    if !isFollowing && !session.terminal.buffer.isAltScreen {
+                        Button {
+                            jumpToLiveToken += 1
+                        } label: {
+                            Label("Live", systemImage: "arrow.down")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
                         }
+                        .buttonStyle(.borderedProminent)
+                        .clipShape(Capsule())
+                        .padding(14)
                     }
-                )
+                }
+                .task(id: TerminalSelection(workspaceID: workspace.id, tabID: tab.tabID)) {
+                    await session.attach(workspaceID: workspace.id, tabID: tab.tabID)
+                }
 
-                if !isFollowing && !session.terminal.buffer.isAltScreen {
-                    Button {
-                        jumpToLiveToken += 1
-                    } label: {
-                        Label("Live", systemImage: "arrow.down")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
+                if showQuickKeys {
+                    QuickKeysStrip { event in
+                        Task { await session.handle(event) }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .clipShape(Capsule())
-                    .padding(14)
                 }
-            }
 
-            if showQuickKeys {
-                QuickKeysStrip { event in
-                    Task { await session.handle(event) }
+                if inputMode == .field {
+                    composerBar
                 }
-            }
-
-            if inputMode == .field {
-                composerBar
+            } else {
+                ContentUnavailableView {
+                    Label("No Open Terminals", systemImage: "terminal")
+                } description: {
+                    Text("Start a terminal in \(workspace.name).")
+                } actions: {
+                    Button("New Terminal") { createNewTerminal() }
+                        .buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .navigationTitle(tab.displayTitle)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    inputMode = inputMode == .field ? .direct : .field
-                } label: {
-                    Image(systemName: inputMode == .direct ? "keyboard.fill" : "text.cursor")
+        .onChange(of: pickedPhoto) { _, item in
+            guard let item else { return }
+            pickedPhoto = nil
+            Task {
+                isUploading = true
+                defer { isUploading = false }
+                if let raw = try? await item.loadTransferable(type: Data.self),
+                   let path = try? await session.uploadImage(raw)
+                {
+                    draft = ComposerPath.insert(path, into: draft)
                 }
-                .accessibilityLabel(inputMode == .direct ? "Switch to composer field" : "Switch to direct typing")
+            }
+        }
+    }
+
+    // MARK: - Quiet Underline Tab Bar (Zero Duplication, 3 Quiet Right Icons)
+
+    private var quietTopBar: some View {
+        HStack(spacing: 10) {
+            if isPhone {
+                Button(action: onBack) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(workspace.name)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            } else if showWorkspacePrefix {
+                Text(workspace.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(tabs) { tab in
+                        let isSelected = activeTab?.tabID == tab.tabID
+                        Button {
+                            selectedTab = TerminalSelection(workspaceID: workspace.id, tabID: tab.tabID)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(tab.displayTitle)
+                                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                                    .foregroundStyle(isSelected ? .primary : .secondary)
+                                    .lineLimit(1)
+                                ActivityDotView(dot: tab.dot)
+                            }
+                            .frame(height: 42)
+                            .overlay(alignment: .bottom) {
+                                Rectangle()
+                                    .fill(isSelected ? Color.accentColor : .clear)
+                                    .frame(height: 2)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Close Terminal", role: .destructive) {
+                                closeTab(tab.tabID)
+                            }
+                        }
+                    }
+
+                    Button {
+                        createNewTerminal()
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 42)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("New Terminal")
+                }
+            }
+
+            HStack(spacing: 4) {
+                Button(action: onToggleWorklist) {
+                    Image(systemName: "checklist")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Worklist")
 
                 Button {
                     showQuickKeys.toggle()
                 } label: {
-                    Image(systemName: showQuickKeys ? "command.square.fill" : "command.square")
+                    Image(systemName: "command")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(showQuickKeys ? Color.accentColor : .secondary)
+                        .frame(width: 32, height: 32)
                 }
-                .accessibilityLabel("Toggle quick keys")
-
-                if sizeClass == .regular {
-                    Button {
-                        showWorklistInspector.toggle()
-                    } label: {
-                        Image(systemName: "checklist")
-                    }
-                    .accessibilityLabel("Toggle worklist inspector")
-                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Quick keys")
 
                 Menu {
                     Button {
-                        Task {
-                            if let created = try? await session.createTerminal(workspaceID: workspace.id) {
-                                onSelectTab(TerminalSelection(workspaceID: workspace.id, tabID: created.tabID))
-                            }
-                        }
+                        inputMode = inputMode == .field ? .direct : .field
                     } label: {
-                        Label("New Terminal", systemImage: "plus.square")
+                        Label(
+                            inputMode == .direct ? "Use Composer Field" : "Use Direct Typing",
+                            systemImage: inputMode == .direct ? "text.cursor" : "keyboard"
+                        )
                     }
+
+                    Button(action: onOpenTasks) {
+                        Label("Run Task…", systemImage: "play.rectangle")
+                    }
+
+                    Divider()
 
                     Menu("Appearance: \(session.preferences.appearance.label)") {
                         ForEach(AppearanceMode.allCases, id: \.self) { mode in
@@ -161,53 +257,51 @@ struct TerminalSessionView: View {
                         Button("Reset (14pt)") { session.setFontSize(14) }
                     }
 
-                    Divider()
-
-                    Button(role: .destructive) {
-                        Task {
-                            try? await session.closeTerminal(workspaceID: workspace.id, tabID: tab.tabID)
-                            onClosed()
+                    if let tab = activeTab {
+                        Divider()
+                        Button(role: .destructive) {
+                            closeTab(tab.tabID)
+                        } label: {
+                            Label("Close Terminal", systemImage: "xmark.square")
                         }
-                    } label: {
-                        Label("Close Terminal", systemImage: "xmark.square")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
                 }
             }
         }
-        .task(id: TerminalSelection(workspaceID: workspace.id, tabID: tab.tabID)) {
-            await session.attach(workspaceID: workspace.id, tabID: tab.tabID)
-        }
-        .onChange(of: pickedPhoto) { _, item in
-            guard let item else { return }
-            pickedPhoto = nil
-            Task {
-                isUploading = true
-                defer { isUploading = false }
-                if let raw = try? await item.loadTransferable(type: Data.self),
-                   let path = try? await session.uploadImage(raw)
-                {
-                    draft = ComposerPath.insert(path, into: draft)
-                }
-            }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .background(Color(.systemBackground))
+        .overlay(alignment: .bottom) {
+            Divider()
         }
     }
 
     private var composerBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             if isUploading {
                 ProgressView().controlSize(.small)
             } else {
                 PhotosPicker(selection: $pickedPhoto, matching: .images) {
                     Image(systemName: "paperclip")
-                        .font(.body.weight(.medium))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.secondary)
                 }
             }
 
             TextField("Message the agent…", text: $draft, axis: .vertical)
                 .lineLimit(1...4)
-                .textFieldStyle(.roundedBorder)
+                .font(.subheadline)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(.secondarySystemBackground))
+                )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .onSubmit { sendDraft() }
@@ -216,19 +310,42 @@ struct TerminalSessionView: View {
                 sendDraft()
             } label: {
                 Image(systemName: "arrow.up.circle.fill")
-                    .font(.title2)
+                    .font(.system(size: 26))
+                    .foregroundStyle(Color.accentColor)
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Send")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(.bar)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(Color(.systemBackground))
+        .overlay(alignment: .top) {
+            Divider()
+        }
     }
 
     private func sendDraft() {
         let text = draft
         draft = ""
         Task { await session.submitMessage(text) }
+    }
+
+    private func createNewTerminal() {
+        Task {
+            if let created = try? await session.createTerminal(workspaceID: workspace.id) {
+                selectedTab = TerminalSelection(workspaceID: workspace.id, tabID: created.tabID)
+            }
+        }
+    }
+
+    private func closeTab(_ tabID: TabID) {
+        Task {
+            try? await session.closeTerminal(workspaceID: workspace.id, tabID: tabID)
+            let remaining = session.terminals(for: workspace.id)
+            if selectedTab?.tabID == tabID {
+                selectedTab = remaining.first.map { TerminalSelection(workspaceID: workspace.id, tabID: $0.tabID) }
+            }
+        }
     }
 }
 
@@ -267,7 +384,7 @@ private struct QuickKeysStrip: View {
                     .controlSize(.small)
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .padding(.vertical, 6)
         }
         .background(.bar)

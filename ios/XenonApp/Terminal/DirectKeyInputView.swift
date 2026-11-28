@@ -3,12 +3,15 @@ import XenonClient
 
 /// Invisible `UIKeyInput` + hardware keyboard responder for Direct terminal typing.
 /// Handles iPad Magic Keyboard chords (`Esc`, `Tab`, `Shift+Tab`, `Shift+Enter`, `Ctrl+A..Z`,
-/// arrows, `PageUp`/`PageDown`, `Home`/`End`, `ForwardDelete`) without double-firing `insertText`.
+/// arrows, `PageUp`/`PageDown`, `Home`/`End`, `ForwardDelete`) with hardware key-repeat.
 @MainActor
 final class DirectKeyInputView: UIView, UIKeyInput {
     var onKey: ((TerminalKey) -> Void)?
     var onText: ((String) -> Void)?
     var onZoom: ((Int) -> Void)? // -1 smaller, 0 reset, +1 larger
+
+    private var repeatTask: Task<Void, Never>?
+    private var repeatingKeyCode: UIKeyboardHIDUsage?
 
     override var canBecomeFirstResponder: Bool { true }
     var hasText: Bool { true }
@@ -20,6 +23,12 @@ final class DirectKeyInputView: UIView, UIKeyInput {
     var smartDashesType: UITextSmartDashesType = .no
     var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
     var keyboardAppearance: UIKeyboardAppearance = .default
+
+    @discardableResult
+    override func resignFirstResponder() -> Bool {
+        stopRepeat()
+        return super.resignFirstResponder()
+    }
 
     func insertText(_ text: String) {
         if text == "\n" || text == "\r" {
@@ -36,7 +45,13 @@ final class DirectKeyInputView: UIView, UIKeyInput {
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var remaining = Set<UIPress>()
         for press in presses {
-            if let key = press.key, handleHardwareKey(key) {
+            if let key = press.key, let action = hardwareAction(for: key) {
+                fire(action)
+                if isRepeatable(key.keyCode) {
+                    startRepeat(keyCode: key.keyCode, action: action)
+                } else {
+                    stopRepeat()
+                }
                 continue
             }
             remaining.insert(press)
@@ -46,52 +61,107 @@ final class DirectKeyInputView: UIView, UIKeyInput {
         }
     }
 
-    private func handleHardwareKey(_ key: UIKey) -> Bool {
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        cancelRepeatIfMatching(presses)
+        super.pressesEnded(presses, with: event)
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        cancelRepeatIfMatching(presses)
+        super.pressesCancelled(presses, with: event)
+    }
+
+    private enum KeyAction {
+        case key(TerminalKey)
+        case text(String)
+        case zoom(Int)
+    }
+
+    private func fire(_ action: KeyAction) {
+        switch action {
+        case .key(let k): onKey?(k)
+        case .text(let s): onText?(s)
+        case .zoom(let d): onZoom?(d)
+        }
+    }
+
+    private func isRepeatable(_ code: UIKeyboardHIDUsage) -> Bool {
+        switch code {
+        case .keyboardDeleteOrBackspace, .keyboardDeleteForward,
+             .keyboardUpArrow, .keyboardDownArrow, .keyboardLeftArrow, .keyboardRightArrow,
+             .keyboardPageUp, .keyboardPageDown:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func startRepeat(keyCode: UIKeyboardHIDUsage, action: KeyAction) {
+        stopRepeat()
+        repeatingKeyCode = keyCode
+        repeatTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(380))
+            while !Task.isCancelled {
+                self?.fire(action)
+                try? await Task.sleep(for: .milliseconds(45))
+            }
+        }
+    }
+
+    private func cancelRepeatIfMatching(_ presses: Set<UIPress>) {
+        guard let active = repeatingKeyCode else { return }
+        if presses.contains(where: { $0.key?.keyCode == active }) {
+            stopRepeat()
+        }
+    }
+
+    private func stopRepeat() {
+        repeatTask?.cancel()
+        repeatTask = nil
+        repeatingKeyCode = nil
+    }
+
+    private func hardwareAction(for key: UIKey) -> KeyAction? {
         let mods = key.modifierFlags
 
-        // Command shortcuts: let system handle Cmd+C/V/Q/W, catch Cmd +/-/0 for font zoom.
         if mods.contains(.command) {
             switch key.charactersIgnoringModifiers {
-            case "+", "=": onZoom?(1); return true
-            case "-": onZoom?(-1); return true
-            case "0": onZoom?(0); return true
-            default: return false
+            case "+", "=": return .zoom(1)
+            case "-": return .zoom(-1)
+            case "0": return .zoom(0)
+            default: return nil
             }
         }
 
-        // Control chords (Ctrl+A .. Ctrl+Z).
         if mods.contains(.control), let ch = key.charactersIgnoringModifiers.lowercased().first {
             switch ch {
-            case "c": onKey?(.ctrlC); return true
-            case "d": onKey?(.ctrlD); return true
-            case "u": onKey?(.ctrlU); return true
+            case "c": return .key(.ctrlC)
+            case "d": return .key(.ctrlD)
+            case "u": return .key(.ctrlU)
             default:
                 if let ascii = ch.asciiValue, ascii >= 97 && ascii <= 122 {
-                    let ctrlByte = UnicodeScalar(ascii - 96)
-                    onText?(String(ctrlByte))
-                    return true
+                    return .text(String(UnicodeScalar(ascii - 96)))
                 }
             }
         }
 
         switch key.keyCode {
-        case .keyboardEscape: onKey?(.escape); return true
-        case .keyboardTab: onKey?(mods.contains(.shift) ? .shiftTab : .tab); return true
+        case .keyboardEscape: return .key(.escape)
+        case .keyboardTab: return .key(mods.contains(.shift) ? .shiftTab : .tab)
         case .keyboardReturnOrEnter, .keypadEnter:
-            onKey?(mods.contains(.shift) ? .shiftEnter : .enter)
-            return true
-        case .keyboardDeleteOrBackspace: onKey?(.backspace); return true
-        case .keyboardDeleteForward: onText?("\u{1B}[3~"); return true
-        case .keyboardUpArrow: onKey?(.up); return true
-        case .keyboardDownArrow: onKey?(.down); return true
-        case .keyboardLeftArrow: onKey?(.left); return true
-        case .keyboardRightArrow: onKey?(.right); return true
-        case .keyboardPageUp: onKey?(.pageUp); return true
-        case .keyboardPageDown: onKey?(.pageDown); return true
-        case .keyboardHome: onText?("\u{1B}[H"); return true
-        case .keyboardEnd: onText?("\u{1B}[F"); return true
+            return .key(mods.contains(.shift) ? .shiftEnter : .enter)
+        case .keyboardDeleteOrBackspace: return .key(.backspace)
+        case .keyboardDeleteForward: return .text("\u{1B}[3~")
+        case .keyboardUpArrow: return .key(.up)
+        case .keyboardDownArrow: return .key(.down)
+        case .keyboardLeftArrow: return .key(.left)
+        case .keyboardRightArrow: return .key(.right)
+        case .keyboardPageUp: return .key(.pageUp)
+        case .keyboardPageDown: return .key(.pageDown)
+        case .keyboardHome: return .text("\u{1B}[H")
+        case .keyboardEnd: return .text("\u{1B}[F")
         default:
-            return false
+            return nil
         }
     }
 }

@@ -6,12 +6,16 @@ struct RootShellView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var selectedWorkspaceID: WorkspaceID?
     @State private var selectedTab: TerminalSelection?
-    @State private var showPairingSheet = false
+    @State private var railCollapsed = false
     @State private var showRecent = false
-    @State private var showWorklistInspector = false
+    @State private var showPairingSheet = false
+    @State private var showWorklist = false
+    @State private var showTasks = false
+    @State private var phonePath: [WorkspaceID] = []
 
     init(store: HostStore) {
         _session = State(initialValue: XenonSession(store: store))
@@ -26,13 +30,19 @@ struct RootShellView: View {
                         try await session.pair(target, deviceLabel: DeviceLabel.current())
                     }
                 )
+            } else if sizeClass == .regular {
+                ipadLayout
             } else {
-                mainNavigation
+                iphoneLayout
             }
         }
         .task {
             await session.start()
             await session.setAppearance(session.preferences.appearance, systemIsDark: colorScheme == .dark)
+            autoSelectInitialWorkspace()
+        }
+        .onChange(of: session.workspaces) { _, _ in
+            autoSelectInitialWorkspace()
         }
         .onChange(of: scenePhase) { _, phase in
             Task { await session.setSceneActive(phase == .active) }
@@ -44,6 +54,9 @@ struct RootShellView: View {
             guard let started else { return }
             selectedWorkspaceID = started.workspaceID
             selectedTab = TerminalSelection(workspaceID: started.workspaceID, tabID: started.tabID)
+            if sizeClass == .compact && !phonePath.contains(started.workspaceID) {
+                phonePath = [started.workspaceID]
+            }
             session.consumeTaskStarted()
         }
         .sheet(isPresented: $showPairingSheet) {
@@ -58,6 +71,22 @@ struct RootShellView: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") { showPairingSheet = false }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showTasks) {
+            if let ws = activeWorkspace {
+                NavigationStack {
+                    TasksListView(session: session, workspace: ws) {
+                        showTasks = false
+                    }
+                    .navigationTitle("Tasks")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showTasks = false }
+                        }
                     }
                 }
             }
@@ -84,160 +113,380 @@ struct RootShellView: View {
         }
     }
 
-    @ViewBuilder
-    private var mainNavigation: some View {
-        NavigationSplitView {
-            workspacesSidebar
-        } content: {
-            if let wsID = selectedWorkspaceID,
-               let ws = session.workspaces.first(where: { $0.id == wsID })
-            {
-                WorkspaceDetailView(
-                    session: session,
-                    workspace: ws,
-                    selectedTab: $selectedTab
-                )
+    // MARK: - iPad 2-State Layout (Flat Workspaces Sidebar <-> 56pt Snazzy Rail)
+
+    private var ipadLayout: some View {
+        HStack(spacing: 0) {
+            if railCollapsed {
+                collapsedRail
             } else {
-                ContentUnavailableView(
-                    "Select a Workspace",
-                    systemImage: "terminal",
-                    description: Text("Choose a workspace to view its terminals, worklist, and tasks.")
-                )
+                expandedSidebar
             }
-        } detail: {
-            if let sel = selectedTab,
-               let ws = session.workspaces.first(where: { $0.id == sel.workspaceID })
-            {
-                let tab = session.terminals(for: sel.workspaceID).first(where: { $0.tabID == sel.tabID })
-                    ?? TerminalTab(tabID: sel.tabID, title: nil, cwd: ws.rootPath, dot: nil)
-                TerminalSessionView(
-                    session: session,
-                    workspace: ws,
-                    tab: tab,
-                    showWorklistInspector: $showWorklistInspector,
-                    onSelectTab: { next in selectedTab = next },
-                    onClosed: { selectedTab = nil }
-                )
-                .inspector(isPresented: $showWorklistInspector) {
-                    if sizeClass == .regular {
-                        NavigationStack {
-                            WorklistView(session: session, workspace: ws)
-                                .navigationTitle("Worklist")
-                                .navigationBarTitleDisplayMode(.inline)
+            Divider()
+            terminalStage(isPhone: false)
+        }
+        .inspector(isPresented: $showWorklist) {
+            if let ws = activeWorkspace {
+                NavigationStack {
+                    WorklistView(session: session, workspace: ws)
+                        .navigationTitle("Worklist")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showWorklist = false }
+                            }
                         }
-                    }
                 }
-            } else {
-                ContentUnavailableView(
-                    "No Terminal Selected",
-                    systemImage: "apple.terminal",
-                    description: Text("Pick a terminal tab or start a new one.")
-                )
             }
         }
     }
 
-    private var workspacesSidebar: some View {
-        let all = session.workspaces
-        let attention = all.filter { $0.isOpen && $0.dot == .attention }
-        let working = all.filter { $0.isOpen && $0.dot == .working }
-        let open = all.filter { $0.isOpen && $0.dot == nil }
-        let recent = all.filter { !$0.isOpen }
+    private var expandedSidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                hostMenu
+                Spacer()
+                Button {
+                    toggleRail()
+                } label: {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Collapse sidebar")
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
 
-        return List(selection: $selectedWorkspaceID) {
-            if !attention.isEmpty {
-                Section("Needs You") {
-                    ForEach(attention) { workspaceRow($0) }
-                }
-            }
-            if !working.isEmpty {
-                Section("Working") {
-                    ForEach(working) { workspaceRow($0) }
-                }
-            }
-            if !open.isEmpty {
-                Section("Open") {
-                    ForEach(open) { workspaceRow($0) }
-                }
-            }
-            if !recent.isEmpty {
-                Section(isExpanded: $showRecent) {
-                    ForEach(recent) { workspaceRow($0) }
-                } header: {
-                    Text("Recent (\(recent.count))")
-                }
-            }
-        }
-        .listStyle(.sidebar)
-        .navigationTitle(session.activeHost?.hostName ?? "Xenon")
-        .refreshable { try? await session.refreshWorkspaces() }
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                connectionDot
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    if session.hosts.count > 1 {
-                        Section("Hosts") {
-                            ForEach(session.hosts) { host in
-                                Button {
-                                    Task { await session.switchHost(host.id) }
-                                } label: {
-                                    Label(
-                                        host.hostName,
-                                        systemImage: host.id == session.activeHost?.id ? "checkmark.circle.fill" : "desktopcomputer"
-                                    )
-                                }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(openWorkspacesSorted) { ws in
+                        workspaceSidebarRow(ws)
+                    }
+                    if !recentWorkspaces.isEmpty {
+                        Divider()
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 6)
+                        Button {
+                            showRecent.toggle()
+                        } label: {
+                            HStack {
+                                Text("Recent")
+                                Spacer()
+                                Text("\(recentWorkspaces.count)")
+                                Image(systemName: showRecent ? "chevron.down" : "chevron.right")
+                                    .font(.caption2)
+                            }
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.plain)
+                        if showRecent {
+                            ForEach(recentWorkspaces) { ws in
+                                workspaceSidebarRow(ws)
                             }
                         }
                     }
-                    Button {
-                        showPairingSheet = true
-                    } label: {
-                        Label("Pair New Computer…", systemImage: "qrcode.viewfinder")
+                }
+                .padding(.horizontal, 8)
+            }
+            .refreshable { try? await session.refreshWorkspaces() }
+        }
+        .frame(width: 204)
+        .background(Color(.secondarySystemBackground))
+    }
+
+    private var collapsedRail: some View {
+        VStack(spacing: 10) {
+            Button {
+                toggleRail()
+            } label: {
+                Image(systemName: "sidebar.left")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.68))
+                    .frame(width: 36, height: 32)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 8)
+            .accessibilityLabel("Expand sidebar")
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 10) {
+                    ForEach(openWorkspacesSorted) { ws in
+                        railTile(for: ws)
                     }
-                    if let active = session.activeHost {
-                        Button(role: .destructive) {
-                            Task { await session.removeHost(active.id) }
-                        } label: {
-                            Label("Unpair \(active.hostName)", systemImage: "trash")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        .frame(width: 56)
+        .background(Color(red: 0.08, green: 0.09, blue: 0.12))
+    }
+
+    private func railTile(for ws: Workspace) -> some View {
+        let isSelected = ws.id == selectedWorkspaceID
+        return Button {
+            selectWorkspace(ws.id)
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Text(workspaceMonogram(ws.name))
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.8))
+                    .frame(width: 36, height: 36)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(isSelected ? Color.accentColor : Color.white.opacity(0.08))
+                    )
+                if let dot = ws.dot {
+                    Circle()
+                        .fill(dot == .attention ? Color.orange : Color.accentColor)
+                        .frame(width: 8, height: 8)
+                        .overlay(
+                            Circle().stroke(Color(red: 0.08, green: 0.09, blue: 0.12), lineWidth: 1.5)
+                        )
+                        .offset(x: 2, y: -2)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ws.name)
+    }
+
+    private func workspaceSidebarRow(_ ws: Workspace) -> some View {
+        let isSelected = ws.id == selectedWorkspaceID
+        return Button {
+            selectWorkspace(ws.id)
+        } label: {
+            HStack(spacing: 8) {
+                Text(ws.name)
+                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                ActivityDotView(dot: ws.dot)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isSelected ? Color.primary.opacity(0.08) : .clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            if ws.isOpen {
+                Button("Close Workspace", role: .destructive) {
+                    Task { try? await session.closeWorkspace(workspaceID: ws.id) }
                 }
             }
         }
     }
 
-    private func workspaceRow(_ ws: Workspace) -> some View {
-        NavigationLink(value: ws.id) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ws.name)
-                        .font(.body.weight(ws.isOpen ? .medium : .regular))
-                    if !ws.rootPath.isEmpty {
-                        Text(ws.rootPath)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+    // MARK: - iPhone Compact Layout (Workspaces -> Direct Terminal + Tabs)
+
+    private var iphoneLayout: some View {
+        NavigationStack(path: $phonePath) {
+            List {
+                ForEach(openWorkspacesSorted) { ws in
+                    Button {
+                        selectWorkspace(ws.id)
+                        phonePath = [ws.id]
+                    } label: {
+                        HStack {
+                            Text(ws.name)
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if ws.terminalCount > 0 {
+                                Text("\(ws.terminalCount)")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            ActivityDotView(dot: ws.dot)
+                        }
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button("Close", role: .destructive) {
+                            Task { try? await session.closeWorkspace(workspaceID: ws.id) }
+                        }
                     }
                 }
-                Spacer()
-                if ws.terminalCount > 0 {
-                    Text("\(ws.terminalCount)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                if !recentWorkspaces.isEmpty {
+                    Section(isExpanded: $showRecent) {
+                        ForEach(recentWorkspaces) { ws in
+                            Button {
+                                selectWorkspace(ws.id)
+                                phonePath = [ws.id]
+                            } label: {
+                                Text(ws.name).foregroundStyle(.secondary)
+                            }
+                        }
+                    } header: {
+                        Text("Recent (\(recentWorkspaces.count))")
+                    }
                 }
-                ActivityDotView(dot: ws.dot)
+            }
+            .listStyle(.plain)
+            .navigationTitle(session.activeHost?.hostName ?? "Xenon")
+            .refreshable { try? await session.refreshWorkspaces() }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { connectionDot }
+                ToolbarItem(placement: .topBarTrailing) { hostMenu }
+            }
+            .navigationDestination(for: WorkspaceID.self) { _ in
+                terminalStage(isPhone: true)
+                    .toolbar(.hidden, for: .navigationBar)
             }
         }
-        .swipeActions(edge: .trailing) {
-            if ws.isOpen {
-                Button("Close", role: .destructive) {
-                    Task { try? await session.closeWorkspace(workspaceID: ws.id) }
+        .sheet(isPresented: $showWorklist) {
+            if let ws = activeWorkspace {
+                NavigationStack {
+                    WorklistView(session: session, workspace: ws)
+                        .navigationTitle("Worklist")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showWorklist = false }
+                            }
+                        }
                 }
+            }
+        }
+    }
+
+    // MARK: - Terminal Stage
+
+    @ViewBuilder
+    private func terminalStage(isPhone: Bool) -> some View {
+        if let ws = activeWorkspace {
+            TerminalSessionView(
+                session: session,
+                workspace: ws,
+                selectedTab: $selectedTab,
+                showWorkspacePrefix: isPhone || railCollapsed,
+                isPhone: isPhone,
+                onBack: { phonePath = [] },
+                onToggleWorklist: { showWorklist.toggle() },
+                onOpenTasks: { showTasks = true }
+            )
+        } else {
+            ContentUnavailableView(
+                "Select a Workspace",
+                systemImage: "terminal",
+                description: Text("Choose a workspace to open its terminals.")
+            )
+        }
+    }
+
+    // MARK: - Helpers
+
+    private var activeWorkspace: Workspace? {
+        guard let id = selectedWorkspaceID else { return nil }
+        return session.workspaces.first(where: { $0.id == id })
+    }
+
+    private var openWorkspacesSorted: [Workspace] {
+        let open = session.workspaces.filter(\.isOpen)
+        let attention = open.filter { $0.dot == .attention }
+        let working = open.filter { $0.dot == .working }
+        let idle = open.filter { $0.dot == nil }
+        return attention + working + idle
+    }
+
+    private var recentWorkspaces: [Workspace] {
+        session.workspaces.filter { !$0.isOpen }
+    }
+
+    private func toggleRail() {
+        if reduceMotion {
+            railCollapsed.toggle()
+        } else {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                railCollapsed.toggle()
+            }
+        }
+    }
+
+    private func autoSelectInitialWorkspace() {
+        guard selectedWorkspaceID == nil, let first = openWorkspacesSorted.first else { return }
+        selectWorkspace(first.id)
+    }
+
+    private func selectWorkspace(_ id: WorkspaceID) {
+        selectedWorkspaceID = id
+        Task {
+            let tabs = (try? await session.refreshTerminals(workspaceID: id)) ?? session.terminals(for: id)
+            guard selectedWorkspaceID == id else { return }
+            if let current = selectedTab,
+               current.workspaceID == id,
+               tabs.contains(where: { $0.tabID == current.tabID })
+            {
+                return
+            }
+            if let first = tabs.first {
+                selectedTab = TerminalSelection(workspaceID: id, tabID: first.tabID)
+            } else {
+                selectedTab = nil
+            }
+        }
+    }
+
+    private func workspaceMonogram(_ name: String) -> String {
+        let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        if words.count >= 2 {
+            return String(words[0].prefix(1) + words[1].prefix(1)).uppercased()
+        }
+        return String(name.prefix(2)).uppercased()
+    }
+
+    private var hostMenu: some View {
+        Menu {
+            if session.hosts.count > 1 {
+                Section("Hosts") {
+                    ForEach(session.hosts) { host in
+                        Button {
+                            Task {
+                                selectedWorkspaceID = nil
+                                selectedTab = nil
+                                await session.switchHost(host.id)
+                            }
+                        } label: {
+                            Label(
+                                host.hostName,
+                                systemImage: host.id == session.activeHost?.id ? "checkmark.circle.fill" : "desktopcomputer"
+                            )
+                        }
+                    }
+                }
+            }
+            Button {
+                showPairingSheet = true
+            } label: {
+                Label("Pair New Computer…", systemImage: "qrcode.viewfinder")
+            }
+            if let active = session.activeHost {
+                Button(role: .destructive) {
+                    Task { await session.removeHost(active.id) }
+                } label: {
+                    Label("Unpair \(active.hostName)", systemImage: "trash")
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                connectionDot
+                Text(session.activeHost?.hostName ?? "Xenon")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -261,7 +510,7 @@ struct RootShellView: View {
         }
         return Circle()
             .fill(color)
-            .frame(width: 9, height: 9)
+            .frame(width: 8, height: 8)
             .accessibilityLabel("Connection status")
     }
 }
@@ -273,7 +522,7 @@ struct ActivityDotView: View {
         if let dot {
             Circle()
                 .fill(dot == .attention ? Color.orange : Color.accentColor)
-                .frame(width: 8, height: 8)
+                .frame(width: 7, height: 7)
                 .accessibilityLabel(dot == .attention ? "Needs attention" : "Working")
         }
     }
