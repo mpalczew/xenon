@@ -13,8 +13,9 @@ Linux agent shell in Rust on GTK 4, libadwaita and VTE. GPL-3.0-or-later; public
 
 - `~/.local/bin/xenon` - start Xenon. Never bypass it or use `pkill`/`killall`: matching
   `xenon-term` kills every running agent.
-- `scripts/health` - full check.
-- `scripts/release/install` - at the end, after you commit and push.
+- `scripts/review-wait` - after every push; fix findings before finishing.
+- `scripts/release/install` - at the end, after you commit and push (runs
+  `review-wait`).
 
 ## Rules
 
