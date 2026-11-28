@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
 # Build signed iOS release IPA and upload to App Store Connect internal TestFlight.
-# Usage: scripts/ios/testflight [--no-upload] [--build-number N]
+# Usage: scripts/ios/testflight [--no-upload]
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 NO_UPLOAD=0
-BUILD_NUM="${BUILD_NUMBER:-1}"
 APP_ID="6840422270"
 TESTER="${BETA_TESTER:-michalp@gmail.com}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-upload) NO_UPLOAD=1; shift ;;
-    --build-number) BUILD_NUM="$2"; shift 2 ;;
-    *) echo "usage: scripts/ios/testflight [--no-upload] [--build-number N]" >&2; exit 2 ;;
+    *) echo "usage: scripts/ios/testflight [--no-upload]" >&2; exit 2 ;;
   esac
 done
 
@@ -28,9 +26,9 @@ if [ "$(uname -s)" != Darwin ]; then
   rsync -az --delete \
     --exclude='.git' --exclude='target' --exclude='crates' --exclude='.cache' --exclude='bazel-*' \
     ./ "$HOST:$DIR/"
-  args=("--build-number" "$BUILD_NUM")
+  args=()
   [ "$NO_UPLOAD" = 1 ] && args+=("--no-upload")
-  exec ssh -o BatchMode=yes "$HOST" "cd \"$DIR\" && export PATH=\"\$HOME/.local/bin:/opt/homebrew/bin:\$PATH\" && scripts/ios/testflight ${args[*]}"
+  exec ssh -o BatchMode=yes "$HOST" "cd \"$DIR\" && export PATH=\"\$HOME/.local/bin:/opt/homebrew/bin:\$PATH\" && scripts/ios/testflight ${args[*]:-}"
 fi
 
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
@@ -38,6 +36,29 @@ KEYCHAIN="${XENON_BUILD_KEYCHAIN:-$HOME/.ironscale-signing/ironscale-build.keych
 PW_FILE="${XENON_KEYCHAIN_PW_FILE:-$HOME/.ironscale-signing/passwords.txt}"
 PROFILE="${XENON_PROVISIONING_PROFILE:-$SIGN_DIR/profile.mobileprovision}"
 SIGN_ID="Apple Distribution: Michal Palczewski (FS3CWH8867)"
+
+if [ "$NO_UPLOAD" = 1 ]; then
+  BUILD_NUM=1
+else
+  : "${ASC_KEY_ID:?set ASC_KEY_ID in env or $SIGN_DIR/asc.env}"
+  : "${ASC_ISSUER_ID:?set ASC_ISSUER_ID in env or $SIGN_DIR/asc.env}"
+  BUILD_NUM="$(APP_ID="$APP_ID" ASC_KEY_ID="$ASC_KEY_ID" ASC_ISSUER_ID="$ASC_ISSUER_ID" ruby -ropenssl -rjson -rnet/http -ruri -rbase64 -e '
+    key_id, issuer, app_id = ENV.fetch("ASC_KEY_ID"), ENV.fetch("ASC_ISSUER_ID"), ENV.fetch("APP_ID")
+    ec = OpenSSL::PKey::EC.new(File.read(File.expand_path("~/.appstoreconnect/private_keys/AuthKey_#{key_id}.p8")))
+    b64u = ->(s) { Base64.urlsafe_encode64(s, padding: false) }
+    hdr = b64u.call({ alg: "ES256", kid: key_id, typ: "JWT" }.to_json)
+    now = Time.now.to_i
+    pay = b64u.call({ iss: issuer, iat: now, exp: now + 900, aud: "appstoreconnect-v1" }.to_json)
+    raw = OpenSSL::ASN1.decode(ec.dsa_sign_asn1(OpenSSL::Digest::SHA256.digest("#{hdr}.#{pay}"))).value.map { |v| v.value.to_s(2).rjust(32, "\x00")[-32, 32] }.join
+    uri = URI("https://api.appstoreconnect.apple.com/v1/builds?filter[app]=#{app_id}&fields[builds]=version&limit=200")
+    req = Net::HTTP::Get.new(uri)
+    req["Authorization"] = "Bearer #{hdr}.#{pay}.#{b64u.call(raw)}"
+    res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.request(req) }
+    abort "fetch builds failed #{res.code}: #{res.body}" unless res.code.to_i == 200
+    versions = (JSON.parse(res.body)["data"] || []).map { |b| b.dig("attributes", "version").to_i }
+    puts (versions.max || 0) + 1
+  ')"
+fi
 
 if [ -f "$KEYCHAIN" ] && [ -f "$PW_FILE" ]; then
   security unlock-keychain -p "$(sed -n 's/^PW=//p' "$PW_FILE")" "$KEYCHAIN"
