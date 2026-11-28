@@ -19,9 +19,11 @@ struct TerminalSessionView: View {
     @State private var showQuickKeys = false
     @State private var draft = ""
     @State private var pickedPhoto: PhotosPickerItem?
-    @State private var isUploading = false
+    @State private var activeUploads = 0
     @State private var isFollowing = true
     @State private var jumpToLiveToken = 0
+
+    private var isUploading: Bool { activeUploads > 0 }
 
     private var inputMode: TerminalInputMode {
         session.preferences.inputMode ?? (GCKeyboard.coalesced != nil ? .direct : .field)
@@ -81,13 +83,7 @@ struct TerminalSessionView: View {
                             }
                         },
                         onPasteImage: { data in
-                            Task {
-                                isUploading = true
-                                defer { isUploading = false }
-                                if let path = try? await session.uploadImage(data) {
-                                    await session.handle(.text(ComposerPath.insert(path, into: "") + " "))
-                                }
-                            }
+                            Task { await uploadImageData(data, toTerminal: true) }
                         }
                     )
 
@@ -134,13 +130,11 @@ struct TerminalSessionView: View {
             guard let item else { return }
             pickedPhoto = nil
             Task {
-                isUploading = true
-                defer { isUploading = false }
-                if let raw = try? await item.loadTransferable(type: Data.self),
-                   let path = try? await session.uploadImage(raw)
-                {
-                    draft = ComposerPath.insert(path, into: draft)
+                guard let raw = try? await item.loadTransferable(type: Data.self) else {
+                    session.showToast("Couldn\u{2019}t read selected photo.")
+                    return
                 }
+                await uploadImageData(raw, toTerminal: inputMode == .direct)
             }
         }
     }
@@ -328,6 +322,21 @@ struct TerminalSessionView: View {
         .background(Color(.systemBackground))
         .overlay(alignment: .top) {
             Divider()
+        }
+    }
+
+    private func uploadImageData(_ data: Data, toTerminal: Bool) async {
+        activeUploads += 1
+        defer { activeUploads -= 1 }
+        do {
+            let path = try await session.uploadImage(data)
+            if toTerminal {
+                await session.handle(.text(ComposerPath.insert(path, into: "") + " "))
+            } else {
+                draft = ComposerPath.insert(path, into: draft)
+            }
+        } catch {
+            session.showToast("Couldn\u{2019}t upload image: \(error.localizedDescription)")
         }
     }
 

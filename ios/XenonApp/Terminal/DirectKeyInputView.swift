@@ -57,7 +57,6 @@ final class DirectKeyInputView: UIView, UIKeyInput {
             cmd("=", .command, #selector(handleZoomIn)),
             cmd("-", .command, #selector(handleZoomOut)),
             cmd("0", .command, #selector(handleZoomReset)),
-            cmd("v", .command, #selector(handlePaste)),
         ]
     }()
 

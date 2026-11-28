@@ -293,6 +293,10 @@ public final class XenonSession {
         await transport.send(.taskInput(token: token, value: value))
     }
 
+    public func showToast(_ message: String) {
+        toastMessage = message
+    }
+
     public func clearToast() {
         toastMessage = nil
     }
