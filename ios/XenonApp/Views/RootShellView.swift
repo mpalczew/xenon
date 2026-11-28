@@ -159,7 +159,7 @@ struct RootShellView: View {
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(openWorkspacesSorted) { ws in
+                    ForEach(openWorkspaces) { ws in
                         workspaceSidebarRow(ws)
                     }
                     if !recentWorkspaces.isEmpty {
@@ -213,7 +213,7 @@ struct RootShellView: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 10) {
-                    ForEach(openWorkspacesSorted) { ws in
+                    ForEach(openWorkspaces) { ws in
                         railTile(for: ws)
                     }
                 }
@@ -250,6 +250,7 @@ struct RootShellView: View {
             }
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .accessibilityLabel(ws.name)
     }
 
@@ -270,11 +271,12 @@ struct RootShellView: View {
             .padding(.vertical, 8)
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(isSelected ? Color.primary.opacity(0.08) : .clear)
+                    .fill(isSelected ? Color.accentColor.opacity(0.14) : .clear)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .contextMenu {
             if ws.isOpen {
                 Button("Close Workspace", role: .destructive) {
@@ -287,7 +289,7 @@ struct RootShellView: View {
     private var iphoneLayout: some View {
         NavigationStack(path: $phonePath) {
             List {
-                ForEach(openWorkspacesSorted) { ws in
+                ForEach(openWorkspaces) { ws in
                     Button {
                         selectWorkspace(ws.id)
                         phonePath = [ws.id]
@@ -380,12 +382,8 @@ struct RootShellView: View {
         return session.workspaces.first(where: { $0.id == id })
     }
 
-    private var openWorkspacesSorted: [Workspace] {
-        let open = session.workspaces.filter(\.isOpen)
-        let attention = open.filter { $0.dot == .attention }
-        let working = open.filter { $0.dot == .working }
-        let idle = open.filter { $0.dot == nil }
-        return attention + working + idle
+    private var openWorkspaces: [Workspace] {
+        session.workspaces.filter(\.isOpen)
     }
 
     private var recentWorkspaces: [Workspace] {
@@ -413,7 +411,7 @@ struct RootShellView: View {
             }
             return
         }
-        guard let first = openWorkspacesSorted.first else { return }
+        guard let first = openWorkspaces.first else { return }
         selectWorkspace(first.id)
     }
 

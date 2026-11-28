@@ -79,6 +79,15 @@ struct TerminalSessionView: View {
                             case .zoomOut:
                                 session.setFontSize(session.preferences.fontSize - 1)
                             }
+                        },
+                        onPasteImage: { data in
+                            Task {
+                                isUploading = true
+                                defer { isUploading = false }
+                                if let path = try? await session.uploadImage(data) {
+                                    await session.handle(.text(ComposerPath.insert(path, into: "") + " "))
+                                }
+                            }
                         }
                     )
 

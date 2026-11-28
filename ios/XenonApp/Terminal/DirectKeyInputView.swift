@@ -15,6 +15,7 @@ final class DirectKeyInputView: UIView, UIKeyInput {
     var onKey: ((TerminalKey) -> Void)?
     var onText: ((String) -> Void)?
     var onZoom: ((TerminalZoom) -> Void)?
+    var onPasteImage: ((Data) -> Void)?
 
     override var canBecomeFirstResponder: Bool { true }
     var hasText: Bool { true }
@@ -56,11 +57,23 @@ final class DirectKeyInputView: UIView, UIKeyInput {
             cmd("=", .command, #selector(handleZoomIn)),
             cmd("-", .command, #selector(handleZoomOut)),
             cmd("0", .command, #selector(handleZoomReset)),
+            cmd("v", .command, #selector(handlePaste)),
         ]
     }()
 
     override var keyCommands: [UIKeyCommand]? {
         hardwareKeyCommands
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(UIResponderStandardEditActions.paste(_:)) {
+            return UIPasteboard.general.hasImages || UIPasteboard.general.hasStrings
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        handlePaste()
     }
 
     func insertText(_ text: String) {
@@ -150,4 +163,21 @@ final class DirectKeyInputView: UIView, UIKeyInput {
     @objc private func handleZoomIn() { onZoom?(.zoomIn) }
     @objc private func handleZoomOut() { onZoom?(.zoomOut) }
     @objc private func handleZoomReset() { onZoom?(.reset) }
+
+    @objc func handlePaste() {
+        let pb = UIPasteboard.general
+        for type in ["public.png", "public.jpeg", "public.heic", "com.compuserve.gif", "public.webp"] {
+            if let data = pb.data(forPasteboardType: type), !data.isEmpty {
+                onPasteImage?(data)
+                return
+            }
+        }
+        if let data = pb.image?.pngData() {
+            onPasteImage?(data)
+            return
+        }
+        if let text = pb.string, !text.isEmpty {
+            onText?(text)
+        }
+    }
 }

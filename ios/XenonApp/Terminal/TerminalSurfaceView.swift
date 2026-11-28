@@ -10,9 +10,15 @@ struct TerminalSurfaceView: UIViewRepresentable {
     let onEvent: (TerminalSurfaceEvent) -> Void
     let onFollowChanged: (Bool) -> Void
     let onZoom: (TerminalZoom) -> Void
+    let onPasteImage: (Data) -> Void
 
     func makeCoordinator() -> TerminalSurfaceCoordinator {
-        TerminalSurfaceCoordinator(onEvent: onEvent, onFollowChanged: onFollowChanged, onZoom: onZoom)
+        TerminalSurfaceCoordinator(
+            onEvent: onEvent,
+            onFollowChanged: onFollowChanged,
+            onZoom: onZoom,
+            onPasteImage: onPasteImage
+        )
     }
 
     func makeUIView(context: Context) -> TerminalContainerView {
@@ -25,6 +31,7 @@ struct TerminalSurfaceView: UIViewRepresentable {
         context.coordinator.onEvent = onEvent
         context.coordinator.onFollowChanged = onFollowChanged
         context.coordinator.onZoom = onZoom
+        context.coordinator.onPasteImage = onPasteImage
         context.coordinator.update(
             snapshot: snapshot,
             inputMode: inputMode,
@@ -38,9 +45,21 @@ struct TerminalSurfaceView: UIViewRepresentable {
 final class TerminalTextView: UITextView {
     var pinToBottom: Bool = true
     var pinnedOffsetY: CGFloat?
+    var onPaste: (() -> Void)?
 
     /// Never let UITextView auto-scroll to `selectedRange` ({0, 0}) when `textStorage` updates.
     override func scrollRangeToVisible(_ range: NSRange) {}
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(UIResponderStandardEditActions.paste(_:)) {
+            return UIPasteboard.general.hasImages || UIPasteboard.general.hasStrings
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        onPaste?()
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -112,6 +131,7 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
     var onEvent: (TerminalSurfaceEvent) -> Void
     var onFollowChanged: (Bool) -> Void
     var onZoom: (TerminalZoom) -> Void
+    var onPasteImage: (Data) -> Void
 
     private weak var container: TerminalContainerView?
     private var scrollState = TerminalScrollState()
@@ -140,22 +160,28 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
     init(
         onEvent: @escaping (TerminalSurfaceEvent) -> Void,
         onFollowChanged: @escaping (Bool) -> Void,
-        onZoom: @escaping (TerminalZoom) -> Void
+        onZoom: @escaping (TerminalZoom) -> Void,
+        onPasteImage: @escaping (Data) -> Void
     ) {
         self.onEvent = onEvent
         self.onFollowChanged = onFollowChanged
         self.onZoom = onZoom
+        self.onPasteImage = onPasteImage
     }
 
     func attach(to container: TerminalContainerView) {
         self.container = container
         container.textView.delegate = self
+        container.textView.onPaste = { [weak container] in
+            container?.directInput.handlePaste()
+        }
         container.onLayoutChanged = { [weak self] in
             self?.scheduleFitCheck()
         }
         container.directInput.onKey = { [weak self] key in self?.onEvent(.key(key)) }
         container.directInput.onText = { [weak self] text in self?.onEvent(.text(text)) }
         container.directInput.onZoom = { [weak self] delta in self?.onZoom(delta) }
+        container.directInput.onPasteImage = { [weak self] data in self?.onPasteImage(data) }
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         tap.cancelsTouchesInView = false
