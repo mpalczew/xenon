@@ -1,17 +1,14 @@
 import UIKit
 import XenonClient
 
-/// Invisible `UIKeyInput` + hardware keyboard responder for Direct terminal typing.
-/// Handles iPad Magic Keyboard chords (`Esc`, `Tab`, `Shift+Tab`, `Shift+Enter`, `Ctrl+A..Z`,
-/// arrows, `PageUp`/`PageDown`, `Home`/`End`, `ForwardDelete`) with hardware key-repeat.
+/// Invisible `UIKeyInput` + `UIKeyCommand` responder for Direct terminal typing.
+/// Uses `UIKeyCommand` with `wantsPriorityOverSystemBehavior = true` so iPadOS delivers
+/// native OS hardware key-repeat for Backspace, Forward Delete, arrows, and PageUp/PageDown.
 @MainActor
 final class DirectKeyInputView: UIView, UIKeyInput {
     var onKey: ((TerminalKey) -> Void)?
     var onText: ((String) -> Void)?
     var onZoom: ((Int) -> Void)? // -1 smaller, 0 reset, +1 larger
-
-    private var repeatTask: Task<Void, Never>?
-    private var repeatingKeyCode: UIKeyboardHIDUsage?
 
     override var canBecomeFirstResponder: Bool { true }
     var hasText: Bool { true }
@@ -24,10 +21,40 @@ final class DirectKeyInputView: UIView, UIKeyInput {
     var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
     var keyboardAppearance: UIKeyboardAppearance = .default
 
-    @discardableResult
-    override func resignFirstResponder() -> Bool {
-        stopRepeat()
-        return super.resignFirstResponder()
+    private lazy var hardwareKeyCommands: [UIKeyCommand] = {
+        func cmd(_ input: String, _ mods: UIKeyModifierFlags = [], _ action: Selector) -> UIKeyCommand {
+            let c = UIKeyCommand(input: input, modifierFlags: mods, action: action)
+            c.wantsPriorityOverSystemBehavior = true
+            return c
+        }
+        return [
+            cmd("\u{8}", [], #selector(handleBackspace)),
+            cmd(UIKeyCommand.inputDelete, [], #selector(handleForwardDelete)),
+            cmd(UIKeyCommand.inputUpArrow, [], #selector(handleUp)),
+            cmd(UIKeyCommand.inputDownArrow, [], #selector(handleDown)),
+            cmd(UIKeyCommand.inputLeftArrow, [], #selector(handleLeft)),
+            cmd(UIKeyCommand.inputRightArrow, [], #selector(handleRight)),
+            cmd(UIKeyCommand.inputPageUp, [], #selector(handlePageUp)),
+            cmd(UIKeyCommand.inputPageDown, [], #selector(handlePageDown)),
+            cmd(UIKeyCommand.inputHome, [], #selector(handleHome)),
+            cmd(UIKeyCommand.inputEnd, [], #selector(handleEnd)),
+            cmd(UIKeyCommand.inputEscape, [], #selector(handleEscape)),
+            cmd("\t", [], #selector(handleTab)),
+            cmd("\t", .shift, #selector(handleShiftTab)),
+            cmd("\r", [], #selector(handleEnter)),
+            cmd("\r", .shift, #selector(handleShiftEnter)),
+            cmd("c", .control, #selector(handleCtrlC)),
+            cmd("d", .control, #selector(handleCtrlD)),
+            cmd("u", .control, #selector(handleCtrlU)),
+            cmd("+", .command, #selector(handleZoomIn)),
+            cmd("=", .command, #selector(handleZoomIn)),
+            cmd("-", .command, #selector(handleZoomOut)),
+            cmd("0", .command, #selector(handleZoomReset)),
+        ]
+    }()
+
+    override var keyCommands: [UIKeyCommand]? {
+        hardwareKeyCommands
     }
 
     func insertText(_ text: String) {
@@ -45,13 +72,13 @@ final class DirectKeyInputView: UIView, UIKeyInput {
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var remaining = Set<UIPress>()
         for press in presses {
-            if let key = press.key, let action = hardwareAction(for: key) {
-                fire(action)
-                if isRepeatable(key.keyCode) {
-                    startRepeat(keyCode: key.keyCode, action: action)
-                } else {
-                    stopRepeat()
-                }
+            if let key = press.key,
+               key.modifierFlags.contains(.control),
+               let ch = key.charactersIgnoringModifiers.lowercased().first,
+               ch != "c", ch != "d", ch != "u",
+               let ascii = ch.asciiValue, ascii >= 97 && ascii <= 122
+            {
+                onText?(String(UnicodeScalar(ascii - 96)))
                 continue
             }
             remaining.insert(press)
@@ -61,107 +88,25 @@ final class DirectKeyInputView: UIView, UIKeyInput {
         }
     }
 
-    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        cancelRepeatIfMatching(presses)
-        super.pressesEnded(presses, with: event)
-    }
-
-    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        cancelRepeatIfMatching(presses)
-        super.pressesCancelled(presses, with: event)
-    }
-
-    private enum KeyAction {
-        case key(TerminalKey)
-        case text(String)
-        case zoom(Int)
-    }
-
-    private func fire(_ action: KeyAction) {
-        switch action {
-        case .key(let k): onKey?(k)
-        case .text(let s): onText?(s)
-        case .zoom(let d): onZoom?(d)
-        }
-    }
-
-    private func isRepeatable(_ code: UIKeyboardHIDUsage) -> Bool {
-        switch code {
-        case .keyboardDeleteOrBackspace, .keyboardDeleteForward,
-             .keyboardUpArrow, .keyboardDownArrow, .keyboardLeftArrow, .keyboardRightArrow,
-             .keyboardPageUp, .keyboardPageDown:
-            return true
-        default:
-            return false
-        }
-    }
-
-    private func startRepeat(keyCode: UIKeyboardHIDUsage, action: KeyAction) {
-        stopRepeat()
-        repeatingKeyCode = keyCode
-        repeatTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(380))
-            while !Task.isCancelled {
-                self?.fire(action)
-                try? await Task.sleep(for: .milliseconds(45))
-            }
-        }
-    }
-
-    private func cancelRepeatIfMatching(_ presses: Set<UIPress>) {
-        guard let active = repeatingKeyCode else { return }
-        if presses.contains(where: { $0.key?.keyCode == active }) {
-            stopRepeat()
-        }
-    }
-
-    private func stopRepeat() {
-        repeatTask?.cancel()
-        repeatTask = nil
-        repeatingKeyCode = nil
-    }
-
-    private func hardwareAction(for key: UIKey) -> KeyAction? {
-        let mods = key.modifierFlags
-
-        if mods.contains(.command) {
-            switch key.charactersIgnoringModifiers {
-            case "+", "=": return .zoom(1)
-            case "-": return .zoom(-1)
-            case "0": return .zoom(0)
-            default: return nil
-            }
-        }
-
-        if mods.contains(.control), let ch = key.charactersIgnoringModifiers.lowercased().first {
-            switch ch {
-            case "c": return .key(.ctrlC)
-            case "d": return .key(.ctrlD)
-            case "u": return .key(.ctrlU)
-            default:
-                if let ascii = ch.asciiValue, ascii >= 97 && ascii <= 122 {
-                    return .text(String(UnicodeScalar(ascii - 96)))
-                }
-            }
-        }
-
-        switch key.keyCode {
-        case .keyboardEscape: return .key(.escape)
-        case .keyboardTab: return .key(mods.contains(.shift) ? .shiftTab : .tab)
-        case .keyboardReturnOrEnter, .keypadEnter:
-            return .key(mods.contains(.shift) ? .shiftEnter : .enter)
-        case .keyboardDeleteOrBackspace: return .key(.backspace)
-        case .keyboardDeleteForward: return .text("\u{1B}[3~")
-        case .keyboardUpArrow: return .key(.up)
-        case .keyboardDownArrow: return .key(.down)
-        case .keyboardLeftArrow: return .key(.left)
-        case .keyboardRightArrow: return .key(.right)
-        case .keyboardPageUp: return .key(.pageUp)
-        case .keyboardPageDown: return .key(.pageDown)
-        case .keyboardHome: return .text("\u{1B}[H")
-        case .keyboardEnd: return .text("\u{1B}[F")
-        default:
-            return nil
-        }
-    }
+    @objc private func handleBackspace() { onKey?(.backspace) }
+    @objc private func handleForwardDelete() { onText?("\u{1B}[3~") }
+    @objc private func handleUp() { onKey?(.up) }
+    @objc private func handleDown() { onKey?(.down) }
+    @objc private func handleLeft() { onKey?(.left) }
+    @objc private func handleRight() { onKey?(.right) }
+    @objc private func handlePageUp() { onKey?(.pageUp) }
+    @objc private func handlePageDown() { onKey?(.pageDown) }
+    @objc private func handleHome() { onText?("\u{1B}[H") }
+    @objc private func handleEnd() { onText?("\u{1B}[F") }
+    @objc private func handleEscape() { onKey?(.escape) }
+    @objc private func handleTab() { onKey?(.tab) }
+    @objc private func handleShiftTab() { onKey?(.shiftTab) }
+    @objc private func handleEnter() { onKey?(.enter) }
+    @objc private func handleShiftEnter() { onKey?(.shiftEnter) }
+    @objc private func handleCtrlC() { onKey?(.ctrlC) }
+    @objc private func handleCtrlD() { onKey?(.ctrlD) }
+    @objc private func handleCtrlU() { onKey?(.ctrlU) }
+    @objc private func handleZoomIn() { onZoom?(1) }
+    @objc private func handleZoomOut() { onZoom?(-1) }
+    @objc private func handleZoomReset() { onZoom?(0) }
 }

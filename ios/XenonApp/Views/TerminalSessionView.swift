@@ -17,13 +17,16 @@ struct TerminalSessionView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
 
-    @State private var inputMode: TerminalInputMode = GCKeyboard.coalesced != nil ? .direct : .field
     @State private var showQuickKeys = false
     @State private var draft = ""
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var isUploading = false
     @State private var isFollowing = true
     @State private var jumpToLiveToken = 0
+
+    private var inputMode: TerminalInputMode {
+        session.preferences.inputMode ?? (GCKeyboard.coalesced != nil ? .direct : .field)
+    }
 
     private var tabs: [TerminalTab] {
         session.terminals(for: workspace.id)
@@ -219,7 +222,7 @@ struct TerminalSessionView: View {
 
                 Menu {
                     Button {
-                        inputMode = inputMode == .field ? .direct : .field
+                        session.setInputMode(inputMode == .field ? .direct : .field)
                     } label: {
                         Label(
                             inputMode == .direct ? "Use Composer Field" : "Use Direct Typing",

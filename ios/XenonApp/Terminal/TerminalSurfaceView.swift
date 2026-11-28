@@ -85,7 +85,8 @@ final class TerminalContainerView: UIView {
         textView.addSubview(cursorView)
 
         directInput.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
-        directInput.isHidden = true
+        directInput.backgroundColor = .clear
+        directInput.isUserInteractionEnabled = false
         addSubview(directInput)
         addSubview(textView)
 

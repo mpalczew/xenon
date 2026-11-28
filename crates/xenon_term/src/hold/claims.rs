@@ -24,7 +24,10 @@ impl Claims {
                 let size = Size { cols, rows };
                 match self.phones.iter_mut().find(|(c, ..)| *c == conn) {
                     Some(entry) => *entry = (conn, size, label),
-                    None => self.phones.push((conn, size, label)),
+                    None => {
+                        self.phones.push((conn, size, label));
+                        self.desk_input_at = None;
+                    }
                 }
             }
         }
@@ -54,6 +57,12 @@ impl Claims {
         let was_active = self.active(now).is_some();
         self.desk_input_at = Some(now);
         was_active
+    }
+
+    pub(crate) fn note_phone_input(&mut self, now: Instant) -> bool {
+        let was_active = self.active(now).is_some();
+        self.desk_input_at = None;
+        !was_active && self.active(now).is_some()
     }
 
     pub(crate) fn effective(&self, now: Instant, current: Size) -> Size {

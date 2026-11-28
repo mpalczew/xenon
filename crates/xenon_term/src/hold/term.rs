@@ -128,7 +128,7 @@ impl Holder {
         let mut st = self.lock();
         let desk = st.peer(conn).is_some_and(|p| p.desk);
         let mut changed = st.status.on_input();
-        if desk && st.claims.note_desk_input(now) {
+        if (desk && st.claims.note_desk_input(now)) || (!desk && st.claims.note_phone_input(now)) {
             st.apply_size(&self.master, now, None);
             changed = true;
         }

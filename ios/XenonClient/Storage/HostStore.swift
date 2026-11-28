@@ -5,11 +5,18 @@ public struct ClientPreferences: Codable, Equatable, Sendable {
     public var appearance: AppearanceMode = .system
     public var lowBandwidth: Bool = false
     public var fontSize: Double = 14.0
+    public var inputMode: TerminalInputMode?
 
-    public init(appearance: AppearanceMode = .system, lowBandwidth: Bool = false, fontSize: Double = 14.0) {
+    public init(
+        appearance: AppearanceMode = .system,
+        lowBandwidth: Bool = false,
+        fontSize: Double = 14.0,
+        inputMode: TerminalInputMode? = nil
+    ) {
         self.appearance = appearance
         self.lowBandwidth = lowBandwidth
         self.fontSize = fontSize
+        self.inputMode = inputMode
     }
 }
 

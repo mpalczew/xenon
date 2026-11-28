@@ -281,6 +281,11 @@ public final class XenonSession {
         store.savePreferences(preferences)
     }
 
+    public func setInputMode(_ mode: TerminalInputMode) {
+        preferences.inputMode = mode
+        store.savePreferences(preferences)
+    }
+
     public func runTask(workspaceID: WorkspaceID, label: String) async {
         await transport.send(.runTask(workspaceID: workspaceID, label: label))
     }
