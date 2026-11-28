@@ -32,7 +32,7 @@ pub fn list_workspaces(
     closed.sort_by_key(|w| std::cmp::Reverse(w.last_opened.unwrap_or(0)));
     let mut reopened = Vec::new();
     let mut recent = Vec::new();
-    for w in closed.into_iter().take(RECENT_LIMIT) {
+    for w in closed {
         let (dot, terminals) = live(w.id);
         let info = WorkspaceInfo {
             id: w.id.to_string(),
@@ -44,7 +44,7 @@ pub fn list_workspaces(
         };
         if terminals > 0 {
             reopened.push(info);
-        } else {
+        } else if recent.len() < RECENT_LIMIT {
             recent.push(info);
         }
     }
