@@ -70,9 +70,14 @@ fn main() -> glib::ExitCode {
         let broadway = std::env::var("GDK_BACKEND").is_ok_and(|b| b.starts_with("broadway"));
         if std::env::var_os("GSK_RENDERER").is_none() && !broadway {
             // GTK's Vulkan renderer keeps an NVIDIA driver thread waking ~100x/s
-            // while idle; gl idles near zero. Remember that we chose it so
+            // while idle; gl/ngl idles near zero. Remember that we chose it so
             // shells do not inherit it.
-            std::env::set_var("GSK_RENDERER", "gl");
+            let renderer = if gtk::minor_version() >= 20 {
+                "gl"
+            } else {
+                "ngl"
+            };
+            std::env::set_var("GSK_RENDERER", renderer);
             std::env::set_var("XENON_GTK_GSK_DEFAULTED", "1");
         }
     }
