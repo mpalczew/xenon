@@ -22,7 +22,7 @@ final class DirectKeyInputView: UIView, UIKeyInput {
     var keyboardAppearance: UIKeyboardAppearance = .default
 
     private lazy var hardwareKeyCommands: [UIKeyCommand] = {
-        func cmd(_ input: String, _ mods: UIKeyModifierFlags = [], _ action: Selector) -> UIKeyCommand {
+        @MainActor func cmd(_ input: String, _ mods: UIKeyModifierFlags = [], _ action: Selector) -> UIKeyCommand {
             let c = UIKeyCommand(input: input, modifierFlags: mods, action: action)
             c.wantsPriorityOverSystemBehavior = true
             return c

@@ -8,7 +8,6 @@ struct TerminalSessionView: View {
     let session: XenonSession
     let workspace: Workspace
     @Binding var selectedTab: TerminalSelection?
-    let showWorkspacePrefix: Bool
     let isPhone: Bool
     let onBack: () -> Void
     let onToggleWorklist: () -> Void
@@ -150,11 +149,6 @@ struct TerminalSessionView: View {
                     .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-            } else if showWorkspacePrefix {
-                Text(workspace.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -189,7 +183,7 @@ struct TerminalSessionView: View {
                     Button {
                         createNewTerminal()
                     } label: {
-                        Image(systemName: "plus")
+                        Image(systemName: "terminal")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.secondary)
                             .frame(width: 28, height: 42)

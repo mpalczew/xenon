@@ -86,7 +86,7 @@ public struct TerminalTab: Identifiable, Hashable, Sendable {
     }
 }
 
-public struct TerminalSelection: Hashable, Sendable {
+public struct TerminalSelection: Hashable, Codable, Sendable {
     public let workspaceID: WorkspaceID
     public let tabID: TabID
 

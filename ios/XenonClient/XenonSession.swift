@@ -209,9 +209,17 @@ public final class XenonSession {
 
     // MARK: - Terminal & Task Actions
 
+    public var lastSavedSelection: TerminalSelection? {
+        guard let hostID = activeHost?.id else { return nil }
+        return store.loadLastSelection(for: hostID)
+    }
+
     public func attach(workspaceID: WorkspaceID, tabID: TabID) async {
         let selection = TerminalSelection(workspaceID: workspaceID, tabID: tabID)
         attachedSelection = selection
+        if let hostID = activeHost?.id {
+            store.saveLastSelection(selection, for: hostID)
+        }
         activeClosedNotice = nil
         var buf = TerminalBuffer()
         buf.clear()

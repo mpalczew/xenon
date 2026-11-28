@@ -369,7 +369,6 @@ struct RootShellView: View {
                 session: session,
                 workspace: ws,
                 selectedTab: $selectedTab,
-                showWorkspacePrefix: isPhone || railCollapsed,
                 isPhone: isPhone,
                 onBack: { phonePath = [] },
                 onToggleWorklist: { showWorklist.toggle() },
@@ -414,15 +413,29 @@ struct RootShellView: View {
     }
 
     private func autoSelectInitialWorkspace() {
-        guard selectedWorkspaceID == nil, let first = openWorkspacesSorted.first else { return }
+        guard selectedWorkspaceID == nil else { return }
+        if let saved = session.lastSavedSelection,
+           session.workspaces.contains(where: { $0.id == saved.workspaceID })
+        {
+            selectWorkspace(saved.workspaceID, preferredTab: saved.tabID)
+            if sizeClass == .compact && phonePath.isEmpty {
+                phonePath = [saved.workspaceID]
+            }
+            return
+        }
+        guard let first = openWorkspacesSorted.first else { return }
         selectWorkspace(first.id)
     }
 
-    private func selectWorkspace(_ id: WorkspaceID) {
+    private func selectWorkspace(_ id: WorkspaceID, preferredTab: TabID? = nil) {
         selectedWorkspaceID = id
         Task {
             let tabs = (try? await session.refreshTerminals(workspaceID: id)) ?? session.terminals(for: id)
             guard selectedWorkspaceID == id else { return }
+            if let preferredTab, tabs.contains(where: { $0.tabID == preferredTab }) {
+                selectedTab = TerminalSelection(workspaceID: id, tabID: preferredTab)
+                return
+            }
             if let current = selectedTab,
                current.workspaceID == id,
                tabs.contains(where: { $0.tabID == current.tabID })

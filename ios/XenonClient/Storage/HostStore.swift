@@ -87,6 +87,24 @@ public final class HostStore: Sendable {
         }
     }
 
+    public func loadLastSelection(for hostID: HostID) -> TerminalSelection? {
+        guard let data = defaults().data(forKey: "xenon.lastSelection.\(hostID.rawValue.uuidString)"),
+              let sel = try? JSONDecoder().decode(TerminalSelection.self, from: data)
+        else {
+            return nil
+        }
+        return sel
+    }
+
+    public func saveLastSelection(_ selection: TerminalSelection?, for hostID: HostID) {
+        let key = "xenon.lastSelection.\(hostID.rawValue.uuidString)"
+        if let selection, let data = try? JSONEncoder().encode(selection) {
+            defaults().set(data, forKey: key)
+        } else {
+            defaults().removeObject(forKey: key)
+        }
+    }
+
     public func saveToken(_ token: String, for hostID: HostID) {
         let account = hostID.rawValue.uuidString
         let data = Data(token.utf8)
