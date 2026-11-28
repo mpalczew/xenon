@@ -30,18 +30,25 @@ pub fn list_workspaces(
     });
     let mut closed: Vec<_> = registry.closed_workspaces.iter().collect();
     closed.sort_by_key(|w| std::cmp::Reverse(w.last_opened.unwrap_or(0)));
-    let recent = closed
-        .into_iter()
-        .take(RECENT_LIMIT)
-        .map(|w| WorkspaceInfo {
+    let mut reopened = Vec::new();
+    let mut recent = Vec::new();
+    for w in closed.into_iter().take(RECENT_LIMIT) {
+        let (dot, terminals) = live(w.id);
+        let info = WorkspaceInfo {
             id: w.id.to_string(),
             name: w.name.clone(),
-            open: false,
+            open: terminals > 0,
             root: tilde(&w.root),
-            dot: None,
-            terminals: 0,
-        });
-    open.chain(recent).collect()
+            dot: dot.map(wire_dot),
+            terminals,
+        };
+        if terminals > 0 {
+            reopened.push(info);
+        } else {
+            recent.push(info);
+        }
+    }
+    open.chain(reopened).chain(recent).collect()
 }
 
 pub fn parse_workspace_id(s: &str) -> Result<WorkspaceId, String> {

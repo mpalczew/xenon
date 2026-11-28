@@ -166,6 +166,7 @@ public final class XenonSession {
         var existing = rawTerminals[workspaceID] ?? []
         existing.append(tab)
         rawTerminals[workspaceID] = existing
+        try? await refreshWorkspaces()
         return tab
     }
 
@@ -176,6 +177,7 @@ public final class XenonSession {
         if attachedSelection == TerminalSelection(workspaceID: workspaceID, tabID: tabID) {
             await detach()
         }
+        try? await refreshWorkspaces()
     }
 
     public func closeWorkspace(workspaceID: WorkspaceID) async throws(RemoteError) {
