@@ -31,7 +31,7 @@ pub(crate) struct Sidebar {
     pub files: Rc<FilesView>,
     pub git: Rc<GitView>,
     pub git_page: adw::ViewStackPage,
-    git_tab: Option<(gtk::ToggleButton, DiffBar)>,
+    git_bar: DiffBar,
     stack: adw::ViewStack,
     pub list: gtk::ListBox,
     app: Weak<App>,
@@ -110,21 +110,17 @@ impl Sidebar {
             .display_mode(adw::InlineViewSwitcherDisplayMode::Icons)
             .stack(&stack)
             .build();
-        let git_tab = find_git_tab(switcher.upcast_ref()).map(|btn| {
-            btn.add_css_class("xgit-tab");
-            let bar = DiffBar::new(18, 2);
-            if let Some(child) = btn.child() {
-                let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
-                col.set_valign(gtk::Align::Center);
-                btn.set_child(None::<&gtk::Widget>);
-                col.append(&child);
-                col.append(&bar.root);
-                btn.set_child(Some(&col));
-            }
-            (btn, bar)
-        });
+        let git_bar = DiffBar::new(18, 2);
+        git_bar.root.set_halign(gtk::Align::End);
+        git_bar.root.set_valign(gtk::Align::End);
+        git_bar.root.set_margin_end(12);
+        git_bar.root.set_margin_bottom(4);
+        git_bar.root.set_can_target(false);
+        let switcher_box = gtk::Overlay::new();
+        switcher_box.set_child(Some(&switcher));
+        switcher_box.add_overlay(&git_bar.root);
         let header = adw::HeaderBar::new();
-        header.set_title_widget(Some(&switcher));
+        header.set_title_widget(Some(&switcher_box));
         header.set_show_end_title_buttons(false);
         let root = adw::ToolbarView::new();
         root.add_css_class("sidebar-pane");
@@ -136,7 +132,7 @@ impl Sidebar {
             files,
             git,
             git_page,
-            git_tab,
+            git_bar,
             stack,
             list,
             app,
@@ -317,7 +313,7 @@ impl Sidebar {
     pub(crate) fn paint(&self, model: &Model, git: &GitHub) {
         let active = model.active();
         let active_status = active.and_then(|id| git.status_of(id));
-        self.paint_switcher(active_status.as_ref());
+        self.git_bar.paint(active_status.as_ref());
         for r in self.rows.borrow().iter() {
             if Some(r.id) == active {
                 self.list.select_row(Some(&r.row));
@@ -334,23 +330,6 @@ impl Sidebar {
         }
     }
 
-    fn paint_switcher(&self, status: Option<&GitStatus>) {
-        let Some((btn, bar)) = &self.git_tab else {
-            return;
-        };
-        bar.paint(status);
-        let conflict = status.is_some_and(GitStatus::has_conflicts);
-        let state = status.map(|s| s.state);
-        set_class(btn, "xconflict", conflict);
-        set_class(btn, "xclean", !conflict && state == Some(DirtState::Clean));
-        set_class(
-            btn,
-            "xstaged",
-            !conflict && state == Some(DirtState::IndexOnly),
-        );
-        set_class(btn, "xdirty", !conflict && state == Some(DirtState::Dirty));
-    }
-
     pub(crate) fn pulse(&self, opacity: f64) {
         for r in self.rows.borrow().iter() {
             if r.dot.has_css_class("accent") {
@@ -358,22 +337,6 @@ impl Sidebar {
             }
         }
     }
-}
-
-fn find_git_tab(widget: &gtk::Widget) -> Option<gtk::ToggleButton> {
-    if let Ok(btn) = widget.clone().downcast::<gtk::ToggleButton>()
-        && btn.tooltip_text().as_deref() == Some("Git")
-    {
-        return Some(btn);
-    }
-    let mut child = widget.first_child();
-    while let Some(c) = child {
-        if let Some(found) = find_git_tab(&c) {
-            return Some(found);
-        }
-        child = c.next_sibling();
-    }
-    None
 }
 
 fn paint_row_git(r: &WsRow, status: Option<&GitStatus>) {

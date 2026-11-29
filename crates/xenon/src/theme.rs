@@ -25,10 +25,6 @@ listbox.xworkspaces > row.xdragging { opacity: 0.45; }
 .xdiff-bar.xconflict { background: @error_color; }
 .xdiff-add { background: @success_color; }
 .xdiff-del { background: @error_color; }
-.xgit-tab.xclean { color: @success_color; }
-.xgit-tab.xstaged { color: @accent_color; }
-.xgit-tab.xdirty { color: @warning_color; }
-.xgit-tab.xconflict { color: @error_color; }
 ";
 
 pub(crate) fn scheme(dark: bool) -> Option<sourceview::StyleScheme> {
