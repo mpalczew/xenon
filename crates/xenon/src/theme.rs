@@ -45,7 +45,10 @@ pub(crate) fn language(path: &std::path::Path) -> Option<sourceview::Language> {
         return Some(lang);
     }
     let name = path.file_name().and_then(|n| n.to_str())?;
-    (name.starts_with(".env.") || name.ends_with(".env"))
-        .then(|| langs.language("sh"))
-        .flatten()
+    (name.starts_with(".env.")
+        || name.ends_with(".env")
+        || name == ".envrc"
+        || name.ends_with(".dotenv"))
+    .then(|| langs.language("sh"))
+    .flatten()
 }
