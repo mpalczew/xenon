@@ -39,24 +39,13 @@ pub(crate) fn dark() -> bool {
     adw::StyleManager::default().is_dark()
 }
 
-/// Resolves the GtkSourceView language for `path`, falling back to `sh` for `.env` files.
 pub(crate) fn language(path: &std::path::Path) -> Option<sourceview::Language> {
     let langs = sourceview::LanguageManager::default();
     if let Some(lang) = langs.guess_language(Some(path), None::<&str>) {
         return Some(lang);
     }
-    if is_env_file(path) {
-        return langs.language("sh");
-    }
-    None
-}
-
-fn is_env_file(path: &std::path::Path) -> bool {
-    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-        return false;
-    };
-    name == ".env"
-        || name.starts_with(".env.")
-        || name == ".envrc"
-        || path.extension().and_then(|e| e.to_str()) == Some("env")
+    let name = path.file_name().and_then(|n| n.to_str())?;
+    (name.starts_with(".env.") || name.ends_with(".env"))
+        .then(|| langs.language("sh"))
+        .flatten()
 }
