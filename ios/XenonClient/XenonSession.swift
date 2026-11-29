@@ -305,6 +305,142 @@ public final class XenonSession {
         lastTaskStarted = nil
     }
 
+    public func listFiles(
+        workspaceID: WorkspaceID,
+        directory: String = "",
+        includeHidden: Bool = false
+    ) async throws(RemoteError) -> FileListing {
+        let (endpoint, token) = try activeCredentials()
+        return try await transport.fetchFiles(
+            endpoint: endpoint,
+            token: token,
+            workspaceID: workspaceID,
+            directory: directory,
+            includeHidden: includeHidden
+        )
+    }
+
+    public func searchFiles(
+        workspaceID: WorkspaceID,
+        query: String,
+        includeHidden: Bool = false
+    ) async throws(RemoteError) -> [FileEntry] {
+        let (endpoint, token) = try activeCredentials()
+        return try await transport.searchFiles(
+            endpoint: endpoint,
+            token: token,
+            workspaceID: workspaceID,
+            query: query,
+            includeHidden: includeHidden
+        )
+    }
+
+    public func openDocument(workspaceID: WorkspaceID, path: String) -> WorkspaceDocument {
+        let hostID = activeHost?.id ?? HostID()
+        return WorkspaceDocument(hostID: hostID, workspaceID: workspaceID, path: path, session: self)
+    }
+
+    public func createFile(
+        workspaceID: WorkspaceID,
+        path: String,
+        initialContent: String = ""
+    ) async throws(RemoteError) -> WorkspaceDocument {
+        guard let host = activeHost else { throw .notConnected }
+        let (endpoint, token) = try activeCredentials()
+        let res = try await transport.writeFile(
+            endpoint: endpoint,
+            token: token,
+            workspaceID: workspaceID,
+            path: path,
+            content: initialContent,
+            mode: .createNew
+        )
+        switch res {
+        case .saved(let revision, let byteCount, let modifiedAt):
+            let file = WorkspaceFile(
+                workspaceID: workspaceID,
+                path: path,
+                name: (path as NSString).lastPathComponent,
+                content: initialContent,
+                revision: revision,
+                byteCount: byteCount,
+                modifiedAt: modifiedAt,
+                isReadOnly: false
+            )
+            return WorkspaceDocument(
+                hostID: host.id,
+                workspaceID: workspaceID,
+                path: path,
+                session: self,
+                initial: file
+            )
+        case .conflict:
+            throw .server("File already exists.")
+        }
+    }
+
+    public func performFileOp(
+        workspaceID: WorkspaceID,
+        operation: FileOperation
+    ) async throws(RemoteError) {
+        let (endpoint, token) = try activeCredentials()
+        try await transport.performFileOp(
+            endpoint: endpoint,
+            token: token,
+            workspaceID: workspaceID,
+            operation: operation
+        )
+    }
+
+    internal func readFile(
+        hostID: HostID,
+        workspaceID: WorkspaceID,
+        path: String
+    ) async throws(RemoteError) -> WorkspaceFile {
+        guard activeHost?.id == hostID else { throw .notConnected }
+        let (endpoint, token) = try activeCredentials()
+        return try await transport.readFile(
+            endpoint: endpoint,
+            token: token,
+            workspaceID: workspaceID,
+            path: path
+        )
+    }
+
+    internal func downloadRawFile(
+        hostID: HostID,
+        workspaceID: WorkspaceID,
+        path: String
+    ) async throws(RemoteError) -> URL {
+        guard activeHost?.id == hostID else { throw .notConnected }
+        let (endpoint, token) = try activeCredentials()
+        return try await transport.downloadRawFile(
+            endpoint: endpoint,
+            token: token,
+            workspaceID: workspaceID,
+            path: path
+        )
+    }
+
+    internal func writeFile(
+        hostID: HostID,
+        workspaceID: WorkspaceID,
+        path: String,
+        content: String,
+        mode: InternalWriteMode
+    ) async throws(RemoteError) -> InternalWriteResult {
+        guard activeHost?.id == hostID else { throw .notConnected }
+        let (endpoint, token) = try activeCredentials()
+        return try await transport.writeFile(
+            endpoint: endpoint,
+            token: token,
+            workspaceID: workspaceID,
+            path: path,
+            content: content,
+            mode: mode
+        )
+    }
+
     private func handleTransportEvent(_ event: TransportEvent) {
         switch event {
         case .state(let next):

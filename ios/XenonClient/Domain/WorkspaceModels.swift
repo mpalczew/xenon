@@ -252,6 +252,7 @@ public enum RemoteError: Error, LocalizedError, Sendable, Equatable {
     case pairingRejected
     case rateLimited
     case invalidImage(String)
+    case binaryFile
     case server(String)
     case network(String)
 
@@ -262,6 +263,7 @@ public enum RemoteError: Error, LocalizedError, Sendable, Equatable {
         case .pairingRejected: "Pairing code was not recognized or expired."
         case .rateLimited: "Too many pairing attempts. Wait a moment and try again."
         case .invalidImage(let msg): msg
+        case .binaryFile: "Binary file."
         case .server(let msg): msg
         case .network(let msg): msg
         }

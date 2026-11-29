@@ -8,8 +8,18 @@ struct RootShellView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private enum SidebarPage: Hashable {
+        case workspaces
+        case files
+    }
+
     @State private var selectedWorkspaceID: WorkspaceID?
     @State private var selectedTab: TerminalSelection?
+    @State private var sidebarPage: SidebarPage = .workspaces
+    @State private var openDocuments: [WorkspaceID: [WorkspaceDocument]] = [:]
+    @State private var activeFilePathByWorkspace: [WorkspaceID: String] = [:]
+    @State private var pendingCloseDocument: WorkspaceDocument?
+    @State private var showFilesSheet = false
     @State private var railCollapsed = false
     @State private var showRecent = false
     @State private var showPairingSheet = false
@@ -44,7 +54,15 @@ struct RootShellView: View {
             autoSelectInitialWorkspace()
         }
         .onChange(of: scenePhase) { _, phase in
-            Task { await session.setSceneActive(phase == .active) }
+            Task {
+                await session.setSceneActive(phase == .active)
+                if phase == .active, let wsID = selectedWorkspaceID,
+                   let path = activeFilePathByWorkspace[wsID],
+                   let doc = openDocuments[wsID]?.first(where: { $0.path == path })
+                {
+                    await doc.refreshFromDisk()
+                }
+            }
         }
         .onChange(of: colorScheme) { _, next in
             Task { await session.setAppearance(session.preferences.appearance, systemIsDark: next == .dark) }
@@ -52,6 +70,7 @@ struct RootShellView: View {
         .onChange(of: session.lastTaskStarted) { _, started in
             guard let started else { return }
             selectedWorkspaceID = started.workspaceID
+            activeFilePathByWorkspace[started.workspaceID] = nil
             selectedTab = TerminalSelection(workspaceID: started.workspaceID, tabID: started.tabID)
             if sizeClass == .compact && !phonePath.contains(started.workspaceID) {
                 phonePath = [started.workspaceID]
@@ -93,6 +112,58 @@ struct RootShellView: View {
             TaskPromptSheet(prompt: prompt) { value in
                 Task { await session.answerTaskPrompt(token: prompt.token, value: value) }
             }
+        }
+        .sheet(isPresented: $showFilesSheet) {
+            if let ws = activeWorkspace {
+                NavigationStack {
+                    FileTreeView(
+                        session: session,
+                        workspace: ws,
+                        activeFilePath: activeFilePathByWorkspace[ws.id],
+                        onOpenFile: { path in
+                            openFileTab(workspaceID: ws.id, path: path)
+                            showFilesSheet = false
+                        },
+                        onSendPathToTerminal: { path in
+                            sendPathToTerminal(path, workspaceID: ws.id)
+                            showFilesSheet = false
+                        },
+                        onDeletedPath: { path in handleDeletedPath(path, workspaceID: ws.id) },
+                        onRenamedPath: { from, to in handleRenamedPath(from: from, to: to, workspaceID: ws.id) }
+                    )
+                    .navigationTitle(ws.name)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showFilesSheet = false }
+                        }
+                    }
+                }
+            }
+        }
+        .confirmationDialog(
+            "Save changes to \(pendingCloseDocument?.name ?? "")?",
+            isPresented: Binding(
+                get: { pendingCloseDocument != nil },
+                set: { if !$0 { pendingCloseDocument = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let doc = pendingCloseDocument {
+                Button("Save and Close") {
+                    pendingCloseDocument = nil
+                    Task {
+                        if case .saved = await doc.save() {
+                            closeFileTabImmediately(doc)
+                        }
+                    }
+                }
+                Button("Discard Changes", role: .destructive) {
+                    pendingCloseDocument = nil
+                    closeFileTabImmediately(doc)
+                }
+            }
+            Button("Cancel", role: .cancel) { pendingCloseDocument = nil }
         }
         .overlay(alignment: .top) {
             if let toast = session.toastMessage {
@@ -155,45 +226,68 @@ struct RootShellView: View {
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
-            .padding(.bottom, 12)
+            .padding(.bottom, 8)
 
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(openWorkspaces) { ws in
-                        workspaceSidebarRow(ws)
-                    }
-                    if !recentWorkspaces.isEmpty {
-                        Divider()
-                            .padding(.vertical, 8)
-                            .padding(.horizontal, 6)
-                        Button {
-                            showRecent.toggle()
-                        } label: {
-                            HStack {
-                                Text("Recent")
-                                Spacer()
-                                Text("\(recentWorkspaces.count)")
-                                Image(systemName: showRecent ? "chevron.down" : "chevron.right")
-                                    .font(.caption2)
-                            }
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                        }
-                        .buttonStyle(.plain)
-                        if showRecent {
-                            ForEach(recentWorkspaces) { ws in
-                                workspaceSidebarRow(ws)
-                            }
-                        }
-                    }
+            if activeWorkspace != nil {
+                Picker("Sidebar", selection: $sidebarPage) {
+                    Text("Workspaces").tag(SidebarPage.workspaces)
+                    Text("Files").tag(SidebarPage.files)
                 }
-                .padding(.horizontal, 8)
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal, 10)
+                .padding(.bottom, 8)
             }
-            .refreshable { try? await session.refreshWorkspaces() }
+
+            if sidebarPage == .files, let ws = activeWorkspace {
+                FileTreeView(
+                    session: session,
+                    workspace: ws,
+                    activeFilePath: activeFilePathByWorkspace[ws.id],
+                    onOpenFile: { path in openFileTab(workspaceID: ws.id, path: path) },
+                    onSendPathToTerminal: { path in sendPathToTerminal(path, workspaceID: ws.id) },
+                    onDeletedPath: { path in handleDeletedPath(path, workspaceID: ws.id) },
+                    onRenamedPath: { from, to in handleRenamedPath(from: from, to: to, workspaceID: ws.id) }
+                )
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(openWorkspaces) { ws in
+                            workspaceSidebarRow(ws)
+                        }
+                        if !recentWorkspaces.isEmpty {
+                            Divider()
+                                .padding(.vertical, 8)
+                                .padding(.horizontal, 6)
+                            Button {
+                                showRecent.toggle()
+                            } label: {
+                                HStack {
+                                    Text("Recent")
+                                    Spacer()
+                                    Text("\(recentWorkspaces.count)")
+                                    Image(systemName: showRecent ? "chevron.down" : "chevron.right")
+                                        .font(.caption2)
+                                }
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                            }
+                            .buttonStyle(.plain)
+                            if showRecent {
+                                ForEach(recentWorkspaces) { ws in
+                                    workspaceSidebarRow(ws)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                }
+                .refreshable { try? await session.refreshWorkspaces() }
+            }
         }
-        .frame(width: 204)
+        .frame(width: 236)
         .background(Color(.secondarySystemBackground))
     }
 
@@ -210,6 +304,20 @@ struct RootShellView: View {
             .buttonStyle(.plain)
             .padding(.top, 8)
             .accessibilityLabel("Expand sidebar")
+
+            if activeWorkspace != nil {
+                Button {
+                    sidebarPage = .files
+                    toggleRail()
+                } label: {
+                    Image(systemName: "folder")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.68))
+                        .frame(width: 36, height: 32)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Browse files")
+            }
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 10) {
@@ -363,10 +471,24 @@ struct RootShellView: View {
                 session: session,
                 workspace: ws,
                 selectedTab: $selectedTab,
+                openFiles: openDocuments[ws.id] ?? [],
+                activeFilePath: Binding(
+                    get: { activeFilePathByWorkspace[ws.id] },
+                    set: { activeFilePathByWorkspace[ws.id] = $0 }
+                ),
                 isPhone: isPhone,
                 onBack: { phonePath = [] },
                 onToggleWorklist: { showWorklist.toggle() },
-                onOpenTasks: { showTasks = true }
+                onOpenTasks: { showTasks = true },
+                onOpenFiles: {
+                    if isPhone {
+                        showFilesSheet = true
+                    } else {
+                        sidebarPage = .files
+                        if railCollapsed { toggleRail() }
+                    }
+                },
+                onCloseFile: { doc in requestCloseFileTab(doc) }
             )
         } else {
             ContentUnavailableView(
@@ -438,6 +560,62 @@ struct RootShellView: View {
         }
     }
 
+    private func openFileTab(workspaceID: WorkspaceID, path: String) {
+        var docs = openDocuments[workspaceID] ?? []
+        if !docs.contains(where: { $0.path == path }) {
+            docs.append(session.openDocument(workspaceID: workspaceID, path: path))
+            openDocuments[workspaceID] = docs
+        }
+        activeFilePathByWorkspace[workspaceID] = path
+    }
+
+    private func requestCloseFileTab(_ doc: WorkspaceDocument) {
+        if doc.isDirty {
+            pendingCloseDocument = doc
+        } else {
+            closeFileTabImmediately(doc)
+        }
+    }
+
+    private func closeFileTabImmediately(_ doc: WorkspaceDocument) {
+        var docs = openDocuments[doc.workspaceID] ?? []
+        docs.removeAll { $0.path == doc.path }
+        openDocuments[doc.workspaceID] = docs
+        if activeFilePathByWorkspace[doc.workspaceID] == doc.path {
+            activeFilePathByWorkspace[doc.workspaceID] = docs.last?.path
+        }
+    }
+
+    private func sendPathToTerminal(_ path: String, workspaceID: WorkspaceID) {
+        activeFilePathByWorkspace[workspaceID] = nil
+        Task {
+            await session.handle(.text(path + " "))
+        }
+    }
+
+    private func handleDeletedPath(_ path: String, workspaceID: WorkspaceID) {
+        guard var docs = openDocuments[workspaceID] else { return }
+        let prefix = path + "/"
+        docs.removeAll { $0.path == path || $0.path.hasPrefix(prefix) }
+        openDocuments[workspaceID] = docs
+        if let active = activeFilePathByWorkspace[workspaceID],
+           active == path || active.hasPrefix(prefix)
+        {
+            activeFilePathByWorkspace[workspaceID] = docs.last?.path
+        }
+    }
+
+    private func handleRenamedPath(from: String, to: String, workspaceID: WorkspaceID) {
+        guard var docs = openDocuments[workspaceID] else { return }
+        if let idx = docs.firstIndex(where: { $0.path == from }) {
+            docs[idx] = session.openDocument(workspaceID: workspaceID, path: to)
+            openDocuments[workspaceID] = docs
+            if activeFilePathByWorkspace[workspaceID] == from {
+                activeFilePathByWorkspace[workspaceID] = to
+            }
+        }
+    }
+
     private func workspaceMonogram(_ name: String) -> String {
         let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
         if words.count >= 2 {
@@ -455,6 +633,8 @@ struct RootShellView: View {
                             Task {
                                 selectedWorkspaceID = nil
                                 selectedTab = nil
+                                openDocuments = [:]
+                                activeFilePathByWorkspace = [:]
                                 await session.switchHost(host.id)
                             }
                         } label: {

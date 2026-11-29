@@ -1,6 +1,7 @@
 mod api;
 mod control;
 mod dots;
+mod files;
 mod frames;
 mod host;
 mod link;

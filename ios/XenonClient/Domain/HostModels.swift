@@ -39,8 +39,15 @@ public struct HostEndpoint: Hashable, Codable, Sendable {
         self.baseURL = url
     }
 
-    public func url(path: String) -> URL {
-        baseURL.appendingPathComponent(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
+    public func url(path: String, queryItems: [URLQueryItem] = []) -> URL {
+        let base = baseURL.appendingPathComponent(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
+        guard !queryItems.isEmpty,
+              var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
+        else {
+            return base
+        }
+        components.queryItems = queryItems
+        return components.url ?? base
     }
 
     public func webSocketURL() -> URL {

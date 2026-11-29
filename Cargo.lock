@@ -1888,6 +1888,8 @@ dependencies = [
  "tungstenite",
  "uuid",
  "xenon_core",
+ "xenon_finder",
+ "xenon_git",
  "xenon_store",
  "xenon_term",
  "xenon_worklist",

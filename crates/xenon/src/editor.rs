@@ -5,7 +5,7 @@ use std::rc::{Rc, Weak};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use sourceview::prelude::*;
-use xenon_core::{TabId, WorkspaceId};
+use xenon_core::{MAX_EDITOR_BYTES, TabId, WorkspaceId};
 use xenon_settings::{MarkdownMode, prose_file_prefs, set_prose_file_prefs};
 
 use crate::app::{App, defer};
@@ -16,8 +16,6 @@ use crate::worklist::WorklistList;
 mod list;
 mod switch;
 mod vim;
-
-const MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 pub(crate) struct EditorView {
     pub root: gtk::Widget,
@@ -79,7 +77,7 @@ fn limits(regular: bool, len: u64) -> Result<(), String> {
     if !regular {
         return Err("not a regular file".into());
     }
-    if len > MAX_BYTES {
+    if len > MAX_EDITOR_BYTES {
         return Err("larger than 4 MB".into());
     }
     Ok(())

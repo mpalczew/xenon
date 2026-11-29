@@ -3,6 +3,7 @@ use std::net::{IpAddr, TcpStream};
 
 use anyhow::{Result, bail};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use percent_encoding::percent_decode_str;
 
 const MAX_HEAD: usize = 16 * 1024;
 const MAX_HEADERS: usize = 64;
@@ -11,6 +12,7 @@ pub(crate) const MAX_BODY: usize = 8 * 1024;
 pub(crate) struct Request {
     pub(crate) method: Method,
     pub(crate) path: String,
+    pub(crate) query: String,
     pub(crate) headers: HeaderMap,
     pub(crate) body: Vec<u8>,
     pub(crate) peer: IpAddr,
@@ -25,6 +27,16 @@ impl Request {
         self.header("content-length")
             .and_then(|s| s.parse().ok())
             .unwrap_or(0)
+    }
+
+    pub(crate) fn query_param(&self, name: &str) -> Option<String> {
+        for pair in self.query.split('&').filter(|s| !s.is_empty()) {
+            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+            if percent_decode_str(k).decode_utf8().ok().as_deref() == Some(name) {
+                return percent_decode_str(v).decode_utf8().ok().map(String::from);
+            }
+        }
+        None
     }
 }
 
@@ -41,7 +53,10 @@ pub(crate) fn read_head(stream: &mut TcpStream, peer: IpAddr) -> Result<Option<R
         let mut parsed = httparse::Request::new(&mut slots);
         if let httparse::Status::Complete(len) = parsed.parse(&buf)? {
             let target = parsed.path.unwrap_or("/");
-            let path = target.split('?').next().unwrap_or("/").to_string();
+            let (path, query) = match target.split_once('?') {
+                Some((p, q)) => (p.to_string(), q.to_string()),
+                None => (target.to_string(), String::new()),
+            };
             let method = Method::from_bytes(parsed.method.unwrap_or("").as_bytes())?;
             let mut headers = HeaderMap::new();
             for h in parsed.headers.iter() {
@@ -53,6 +68,7 @@ pub(crate) fn read_head(stream: &mut TcpStream, peer: IpAddr) -> Result<Option<R
             return Ok(Some(Request {
                 method,
                 path,
+                query,
                 headers,
                 body: buf.split_off(len),
                 peer,

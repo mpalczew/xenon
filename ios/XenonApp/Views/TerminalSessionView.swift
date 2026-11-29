@@ -8,10 +8,14 @@ struct TerminalSessionView: View {
     let session: XenonSession
     let workspace: Workspace
     @Binding var selectedTab: TerminalSelection?
+    let openFiles: [WorkspaceDocument]
+    @Binding var activeFilePath: String?
     let isPhone: Bool
     let onBack: () -> Void
     let onToggleWorklist: () -> Void
     let onOpenTasks: () -> Void
+    let onOpenFiles: () -> Void
+    let onCloseFile: (WorkspaceDocument) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
@@ -41,6 +45,11 @@ struct TerminalSessionView: View {
         return tabs.first
     }
 
+    private var activeDocument: WorkspaceDocument? {
+        guard let activeFilePath else { return nil }
+        return openFiles.first(where: { $0.path == activeFilePath })
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             quietTopBar
@@ -55,7 +64,9 @@ struct TerminalSessionView: View {
                 .background(Color.orange.opacity(0.18))
             }
 
-            if let tab = activeTab {
+            if let doc = activeDocument {
+                FileTabView(document: doc, session: session, onClose: { onCloseFile(doc) })
+            } else if let tab = activeTab {
                 ZStack(alignment: .bottomTrailing) {
                     TerminalSurfaceView(
                         selection: TerminalSelection(workspaceID: workspace.id, tabID: tab.tabID),
@@ -159,8 +170,9 @@ struct TerminalSessionView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
                     ForEach(tabs) { tab in
-                        let isSelected = activeTab?.tabID == tab.tabID
+                        let isSelected = activeDocument == nil && activeTab?.tabID == tab.tabID
                         Button {
+                            activeFilePath = nil
                             selectedTab = TerminalSelection(workspaceID: workspace.id, tabID: tab.tabID)
                         } label: {
                             HStack(spacing: 6) {
@@ -185,7 +197,42 @@ struct TerminalSessionView: View {
                         }
                     }
 
+                    ForEach(openFiles) { doc in
+                        let isSelected = activeFilePath == doc.path
+                        Button {
+                            activeFilePath = doc.path
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "doc.text")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                                Text(doc.name)
+                                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                                    .foregroundStyle(isSelected ? .primary : .secondary)
+                                    .lineLimit(1)
+                                if doc.isDirty {
+                                    Circle()
+                                        .fill(Color.orange)
+                                        .frame(width: 6, height: 6)
+                                }
+                            }
+                            .frame(height: 42)
+                            .overlay(alignment: .bottom) {
+                                Rectangle()
+                                    .fill(isSelected ? Color.accentColor : .clear)
+                                    .frame(height: 2)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Close File", role: .destructive) {
+                                onCloseFile(doc)
+                            }
+                        }
+                    }
+
                     Button {
+                        activeFilePath = nil
                         createNewTerminal()
                     } label: {
                         Image(systemName: "terminal")
@@ -199,6 +246,16 @@ struct TerminalSessionView: View {
             }
 
             HStack(spacing: 4) {
+                Button(action: onOpenFiles) {
+                    Image(systemName: "folder")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("p", modifiers: .command)
+                .accessibilityLabel("Files")
+
                 Button(action: onToggleWorklist) {
                     Image(systemName: "checklist")
                         .font(.system(size: 14, weight: .medium))

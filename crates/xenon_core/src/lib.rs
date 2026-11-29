@@ -38,6 +38,8 @@ pub use tasks::{
 };
 pub use workspace::{Active, Registry, WorkspaceRec};
 
+pub const MAX_EDITOR_BYTES: u64 = 4 * 1024 * 1024;
+
 pub fn shorten_home(path: &str) -> String {
     match std::env::var("HOME") {
         Ok(home) if !home.is_empty() => match path.strip_prefix(&home) {

@@ -435,3 +435,134 @@ internal enum WireClientMsg: Encodable, Sendable {
         }
     }
 }
+
+internal struct WireFileEntry: Decodable, Sendable {
+    let path: String
+    let name: String
+    let kind: String
+    let bytes: UInt64?
+    let hidden: Bool?
+    let gitStatus: String?
+
+    func toDomain() -> FileEntry {
+        FileEntry(
+            path: path,
+            name: name,
+            kind: kind == "directory" ? .directory : .file,
+            byteCount: bytes,
+            isHidden: hidden ?? false,
+            gitStatus: gitStatus.flatMap(FileGitStatus.init(rawValue:))
+        )
+    }
+}
+
+internal struct WireFileList: Decodable, Sendable {
+    let dir: String
+    let entries: [WireFileEntry]
+    let truncated: Bool?
+
+    func toDomain() -> FileListing {
+        FileListing(
+            directory: dir,
+            entries: entries.map { $0.toDomain() },
+            isTruncated: truncated ?? false
+        )
+    }
+}
+
+internal struct WireFileDocument: Decodable, Sendable {
+    let path: String
+    let name: String
+    let content: String
+    let sha256: String
+    let bytes: UInt64
+    let modifiedMs: UInt64?
+    let readonly: Bool?
+
+    func toDomain(workspaceID: WorkspaceID) -> WorkspaceFile {
+        WorkspaceFile(
+            workspaceID: workspaceID,
+            path: path,
+            name: name,
+            content: content,
+            revision: FileRevision(sha256),
+            byteCount: bytes,
+            modifiedAt: modifiedMs.map { Date(timeIntervalSince1970: Double($0) / 1000.0) },
+            isReadOnly: readonly ?? false
+        )
+    }
+}
+
+internal struct WireWritePrecondition: Encodable, Sendable {
+    let mode: String
+    let sha256: String?
+
+    init(_ writeMode: InternalWriteMode) {
+        switch writeMode {
+        case .match(let rev):
+            self.mode = "match"
+            self.sha256 = rev.rawValue
+        case .createNew:
+            self.mode = "createNew"
+            self.sha256 = nil
+        case .force:
+            self.mode = "force"
+            self.sha256 = nil
+        }
+    }
+}
+
+internal struct WireWriteFileRequest: Encodable, Sendable {
+    let path: String
+    let content: String
+    let precondition: WireWritePrecondition
+}
+
+internal struct WireWriteFileResponse: Decodable, Sendable {
+    let path: String
+    let sha256: String
+    let bytes: UInt64
+    let modifiedMs: UInt64?
+}
+
+internal struct WireFileConflict: Decodable, Sendable {
+    let error: String?
+    let reason: String
+    let current: WireFileDocument?
+
+    func toDomain(workspaceID: WorkspaceID) -> FileConflict {
+        let mapped: FileConflict.Reason = switch reason {
+        case "deletedOnDisk": .deletedOnDisk
+        case "alreadyExists": .alreadyExists
+        default: .modifiedOnDisk
+        }
+        return FileConflict(reason: mapped, diskFile: current?.toDomain(workspaceID: workspaceID))
+    }
+}
+
+internal struct WireFileOpRequest: Encodable, Sendable {
+    let op: String
+    let path: String?
+    let from: String?
+    let to: String?
+
+    init(_ operation: FileOperation) {
+        switch operation {
+        case .mkdir(let path):
+            self.op = "mkdir"
+            self.path = path
+            self.from = nil
+            self.to = nil
+        case .rename(let from, let to):
+            self.op = "rename"
+            self.path = nil
+            self.from = from
+            self.to = to
+        case .delete(let path):
+            self.op = "delete"
+            self.path = path
+            self.from = nil
+            self.to = nil
+        }
+    }
+}

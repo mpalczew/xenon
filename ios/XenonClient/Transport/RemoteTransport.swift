@@ -102,6 +102,154 @@ internal actor RemoteTransport {
         return wire.toDomain()
     }
 
+    func fetchFiles(
+        endpoint: HostEndpoint,
+        token: String,
+        workspaceID: WorkspaceID,
+        directory: String,
+        includeHidden: Bool
+    ) async throws(RemoteError) -> FileListing {
+        let encoded = Self.encodeSegment(workspaceID.rawValue)
+        var items: [URLQueryItem] = []
+        if !directory.isEmpty { items.append(URLQueryItem(name: "dir", value: directory)) }
+        if includeHidden { items.append(URLQueryItem(name: "hidden", value: "1")) }
+        let url = endpoint.url(path: "/api/workspaces/\(encoded)/files", queryItems: items)
+        let data = try await authedRequest(method: "GET", url: url, token: token)
+        guard let wire = try? JSONDecoder().decode(WireFileList.self, from: data) else {
+            throw .server("Invalid file listing.")
+        }
+        return wire.toDomain()
+    }
+
+    func searchFiles(
+        endpoint: HostEndpoint,
+        token: String,
+        workspaceID: WorkspaceID,
+        query: String,
+        includeHidden: Bool
+    ) async throws(RemoteError) -> [FileEntry] {
+        let encoded = Self.encodeSegment(workspaceID.rawValue)
+        var items = [URLQueryItem(name: "q", value: query)]
+        if includeHidden { items.append(URLQueryItem(name: "hidden", value: "1")) }
+        let url = endpoint.url(path: "/api/workspaces/\(encoded)/files", queryItems: items)
+        let data = try await authedRequest(method: "GET", url: url, token: token)
+        guard let wire = try? JSONDecoder().decode(WireFileList.self, from: data) else {
+            throw .server("Invalid search results.")
+        }
+        return wire.toDomain().entries
+    }
+
+    func readFile(
+        endpoint: HostEndpoint,
+        token: String,
+        workspaceID: WorkspaceID,
+        path: String
+    ) async throws(RemoteError) -> WorkspaceFile {
+        let encoded = Self.encodeSegment(workspaceID.rawValue)
+        let url = endpoint.url(
+            path: "/api/workspaces/\(encoded)/file",
+            queryItems: [URLQueryItem(name: "path", value: path)]
+        )
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, http) = try await perform(req)
+        switch http.statusCode {
+        case 200..<300:
+            guard let wire = try? JSONDecoder().decode(WireFileDocument.self, from: data) else {
+                throw .server("Invalid file response.")
+            }
+            return wire.toDomain(workspaceID: workspaceID)
+        case 401: throw .unauthorized
+        case 415: throw .binaryFile
+        default: throw .server(Self.errorMessage(from: data, fallback: "Could not read file (\(http.statusCode))."))
+        }
+    }
+
+    func downloadRawFile(
+        endpoint: HostEndpoint,
+        token: String,
+        workspaceID: WorkspaceID,
+        path: String
+    ) async throws(RemoteError) -> URL {
+        let encoded = Self.encodeSegment(workspaceID.rawValue)
+        let url = endpoint.url(
+            path: "/api/workspaces/\(encoded)/file",
+            queryItems: [
+                URLQueryItem(name: "path", value: path),
+                URLQueryItem(name: "raw", value: "1"),
+            ]
+        )
+        let data = try await authedRequest(method: "GET", url: url, token: token)
+        let name = (path as NSString).lastPathComponent
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("xenon-preview", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dest = dir.appendingPathComponent(name.isEmpty ? "file" : name)
+            try data.write(to: dest, options: .atomic)
+            return dest
+        } catch {
+            throw .server("Could not cache preview file.")
+        }
+    }
+
+    func writeFile(
+        endpoint: HostEndpoint,
+        token: String,
+        workspaceID: WorkspaceID,
+        path: String,
+        content: String,
+        mode: InternalWriteMode
+    ) async throws(RemoteError) -> InternalWriteResult {
+        let encoded = Self.encodeSegment(workspaceID.rawValue)
+        let url = endpoint.url(path: "/api/workspaces/\(encoded)/file")
+        var req = URLRequest(url: url)
+        req.httpMethod = "PUT"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONEncoder().encode(
+            WireWriteFileRequest(path: path, content: content, precondition: WireWritePrecondition(mode))
+        )
+        let (data, http) = try await perform(req)
+        switch http.statusCode {
+        case 200..<300:
+            guard let wire = try? JSONDecoder().decode(WireWriteFileResponse.self, from: data) else {
+                throw .server("Invalid save response.")
+            }
+            let modified = wire.modifiedMs.map { Date(timeIntervalSince1970: Double($0) / 1000.0) }
+            return .saved(revision: FileRevision(wire.sha256), byteCount: wire.bytes, modifiedAt: modified)
+        case 401:
+            throw .unauthorized
+        case 409:
+            guard let wire = try? JSONDecoder().decode(WireFileConflict.self, from: data) else {
+                throw .server("File changed on disk.")
+            }
+            return .conflict(wire.toDomain(workspaceID: workspaceID))
+        default:
+            throw .server(Self.errorMessage(from: data, fallback: "Save failed (\(http.statusCode))."))
+        }
+    }
+
+    func performFileOp(
+        endpoint: HostEndpoint,
+        token: String,
+        workspaceID: WorkspaceID,
+        operation: FileOperation
+    ) async throws(RemoteError) {
+        let encoded = Self.encodeSegment(workspaceID.rawValue)
+        let url = endpoint.url(path: "/api/workspaces/\(encoded)/files/op")
+        let body = try? JSONEncoder().encode(WireFileOpRequest(operation))
+        _ = try await authedRequest(
+            method: "POST",
+            url: url,
+            token: token,
+            body: body,
+            contentType: "application/json"
+        )
+    }
+
     func editWorklist(
         endpoint: HostEndpoint,
         token: String,

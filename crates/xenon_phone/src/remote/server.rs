@@ -193,10 +193,20 @@ fn read_request(stream: &mut TcpStream, shared: &Shared) -> Result<Option<(Reque
     let Some(mut req) = http::read_head(stream, peer)? else {
         return Ok(None);
     };
-    let (limit, upload_auth) = if req.method == ::http::Method::POST && req.path == UPLOAD_PATH {
+    let large_limit = if req.method == ::http::Method::POST && req.path == UPLOAD_PATH {
+        Some(uploads::MAX_UPLOAD)
+    } else if req.method == ::http::Method::PUT
+        && req.path.starts_with("/api/workspaces/")
+        && req.path.ends_with("/file")
+    {
+        Some(crate::files::MAX_WRITE_BODY)
+    } else {
+        None
+    };
+    let (limit, upload_auth) = if let Some(max_body) = large_limit {
         let auth = shared.authenticate(bearer(&req));
         let limit = if matches!(auth, Ok(Some(_))) {
-            uploads::MAX_UPLOAD
+            max_body
         } else {
             http::MAX_BODY
         };
@@ -236,7 +246,9 @@ fn handle_connection(mut stream: TcpStream, shared: &Shared) -> Result<()> {
         ("POST", UPLOAD_PATH) => {
             uploads::serve(&mut stream, &req, shared, upload_auth.unwrap_or(Ok(None)))
         }
-        ("GET" | "POST" | "DELETE", p) if p.starts_with("/api/") => api(&mut stream, &req, shared),
+        ("GET" | "POST" | "PUT" | "DELETE", p) if p.starts_with("/api/") => {
+            api(&mut stream, &req, shared)
+        }
         _ => http::write_http(&mut stream, 404, "text/plain", b"not found"),
     }
 }
@@ -294,6 +306,57 @@ fn api(stream: &mut TcpStream, req: &Request, shared: &Shared) -> Result<()> {
                 phone.edit_worklist(&ws, edit)
             }),
         ),
+        ("GET", ["api", "workspaces", id, "files"]) => {
+            let hidden = req.query_param("hidden").as_deref() == Some("1");
+            let res = decode(id)
+                .map_err(crate::files::FileError::NotFound)
+                .and_then(|ws| {
+                    if let Some(q) = req.query_param("q").filter(|q| !q.is_empty()) {
+                        phone.search_files(&ws, &q, hidden)
+                    } else {
+                        let dir = req.query_param("dir").unwrap_or_default();
+                        phone.list_files(&ws, &dir, hidden)
+                    }
+                });
+            reply_file(stream, res)
+        }
+        ("GET", ["api", "workspaces", id, "file"]) => {
+            let path = req.query_param("path").unwrap_or_default();
+            if req.query_param("raw").as_deref() == Some("1") {
+                let res = decode(id)
+                    .map_err(crate::files::FileError::NotFound)
+                    .and_then(|ws| phone.read_raw_file(&ws, &path));
+                match res {
+                    Ok(raw) => http::write_http(stream, 200, raw.content_type, &raw.bytes),
+                    Err(e) => reply_file::<()>(stream, Err(e)),
+                }
+            } else {
+                let res = decode(id)
+                    .map_err(crate::files::FileError::NotFound)
+                    .and_then(|ws| phone.read_file(&ws, &path));
+                reply_file(stream, res)
+            }
+        }
+        ("PUT", ["api", "workspaces", id, "file"]) => {
+            let res = decode(id)
+                .map_err(crate::files::FileError::NotFound)
+                .and_then(|ws| {
+                    let body = serde_json::from_slice(&req.body)
+                        .map_err(|_| crate::files::FileError::BadRequest("bad body".into()))?;
+                    phone.write_file(&ws, body)
+                });
+            reply_file(stream, res)
+        }
+        ("POST", ["api", "workspaces", id, "files", "op"]) => {
+            let res = decode(id)
+                .map_err(crate::files::FileError::NotFound)
+                .and_then(|ws| {
+                    let body = serde_json::from_slice(&req.body)
+                        .map_err(|_| crate::files::FileError::BadRequest("bad body".into()))?;
+                    phone.file_op(&ws, body)
+                });
+            reply_file(stream, res.map(|()| serde_json::json!({})))
+        }
         ("DELETE", ["api", "workspaces", id, "terminals", tab]) => {
             let closed = decode(id).and_then(|ws| {
                 let tab_id = tab.parse::<u64>().map_err(|_| NOT_FOUND.to_string())?;
@@ -328,6 +391,25 @@ fn reply<T: serde::Serialize>(stream: &mut TcpStream, result: Result<T, String>)
     match result {
         Ok(value) => http::write_json(stream, &value),
         Err(e) => http::write_json_error(stream, 404, &e),
+    }
+}
+
+fn reply_file<T: serde::Serialize>(
+    stream: &mut TcpStream,
+    result: Result<T, crate::files::FileError>,
+) -> Result<()> {
+    use crate::files::FileError;
+    match result {
+        Ok(value) => http::write_json(stream, &value),
+        Err(FileError::BadRequest(m)) => http::write_json_error(stream, 400, &m),
+        Err(FileError::Forbidden(m)) => http::write_json_error(stream, 403, &m),
+        Err(FileError::NotFound(m)) => http::write_json_error(stream, 404, &m),
+        Err(FileError::TooLarge(m)) => http::write_json_error(stream, 413, &m),
+        Err(FileError::Binary(m)) => http::write_json_error(stream, 415, &m),
+        Err(FileError::Io(m)) => http::write_json_error(stream, 500, &m),
+        Err(FileError::Conflict(c)) => {
+            http::write_http(stream, 409, "application/json", &serde_json::to_vec(&c)?)
+        }
     }
 }
 
