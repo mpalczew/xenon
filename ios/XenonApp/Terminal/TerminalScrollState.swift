@@ -10,6 +10,16 @@ struct TerminalScrollState {
     var lastReportedFollow: Bool = true
     var lastReportedLines: UInt16 = 0
 
+    mutating func reset() {
+        epoch = 0
+        hasEpoch = false
+        originLine = 0
+        follow = true
+        lastReportedTop = 0
+        lastReportedFollow = true
+        lastReportedLines = 0
+    }
+
     mutating func syncEpoch(from buffer: TerminalBuffer) -> Bool {
         guard buffer.hasFrame else { return false }
         if !hasEpoch || buffer.epoch != epoch {

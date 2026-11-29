@@ -58,6 +58,7 @@ struct TerminalSessionView: View {
             if let tab = activeTab {
                 ZStack(alignment: .bottomTrailing) {
                     TerminalSurfaceView(
+                        selection: TerminalSelection(workspaceID: workspace.id, tabID: tab.tabID),
                         snapshot: session.terminal,
                         inputMode: inputMode,
                         fontSize: CGFloat(session.preferences.fontSize),
