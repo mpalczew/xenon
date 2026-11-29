@@ -4,7 +4,7 @@ use std::rc::{Rc, Weak};
 use adw::prelude::*;
 use gtk::{gdk, glib};
 use xenon_core::{WorkspaceDot, WorkspaceId};
-use xenon_git::status::DirtState;
+use xenon_git::status::{DirtState, GitStatus};
 pub(crate) use xenon_store::SidebarPage;
 
 use crate::app::{App, defer};
@@ -16,12 +16,17 @@ use crate::model::Model;
 use crate::pane::set_class;
 use crate::sidebar_ui::Row;
 
+const DIFF_BAR_WIDTH: i32 = 28;
+
 struct WsRow {
     id: WorkspaceId,
     row: gtk::ListBoxRow,
     title: gtk::Label,
     dot: gtk::Image,
     tick: gtk::Image,
+    diff_bar: gtk::Box,
+    diff_add: gtk::Box,
+    diff_del: gtk::Box,
 }
 
 pub(crate) struct Sidebar {
@@ -30,6 +35,7 @@ pub(crate) struct Sidebar {
     pub files: Rc<FilesView>,
     pub git: Rc<GitView>,
     pub git_page: adw::ViewStackPage,
+    switcher: adw::InlineViewSwitcher,
     stack: adw::ViewStack,
     pub list: gtk::ListBox,
     app: Weak<App>,
@@ -108,6 +114,7 @@ impl Sidebar {
             .display_mode(adw::InlineViewSwitcherDisplayMode::Icons)
             .stack(&stack)
             .build();
+        switcher.add_css_class("xswitcher");
         let header = adw::HeaderBar::new();
         header.set_title_widget(Some(&switcher));
         header.set_show_end_title_buttons(false);
@@ -121,6 +128,7 @@ impl Sidebar {
             files,
             git,
             git_page,
+            switcher,
             stack,
             list,
             app,
@@ -226,10 +234,25 @@ impl Sidebar {
             line.stack();
             line.root.set_tooltip_text(Some(&rec.display_root()));
             let dot = gtk::Image::from_icon_name("media-record-symbolic");
-            let tick = gtk::Image::from_icon_name("document-edit-symbolic");
+            let tick = gtk::Image::from_icon_name("object-select-symbolic");
+            tick.add_css_class("success");
+            tick.add_css_class("xclean-tick");
+            let diff_add = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            diff_add.add_css_class("xdiff-add");
+            let diff_del = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            diff_del.add_css_class("xdiff-del");
+            diff_del.set_hexpand(true);
+            let diff_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            diff_bar.add_css_class("xdiff-bar");
+            diff_bar.set_size_request(DIFF_BAR_WIDTH, 4);
+            diff_bar.set_valign(gtk::Align::Center);
+            diff_bar.set_overflow(gtk::Overflow::Hidden);
+            diff_bar.append(&diff_add);
+            diff_bar.append(&diff_del);
             let status = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             status.append(&dot);
             status.append(&tick);
+            status.append(&diff_bar);
             let close = gtk::Button::from_icon_name("window-close-symbolic");
             close.set_has_frame(false);
             close.set_focusable(false);
@@ -289,12 +312,17 @@ impl Sidebar {
                 title: line.title.clone(),
                 dot,
                 tick,
+                diff_bar,
+                diff_add,
+                diff_del,
             });
         }
     }
 
     pub(crate) fn paint(&self, model: &Model, git: &GitHub) {
         let active = model.active();
+        let active_status = active.and_then(|id| git.status_of(id));
+        self.paint_switcher(active_status.as_ref());
         for r in self.rows.borrow().iter() {
             if Some(r.id) == active {
                 self.list.select_row(Some(&r.row));
@@ -307,15 +335,51 @@ impl Sidebar {
             set_class(&r.dot, "accent", working);
             set_class(&r.dot, "warning", attention);
             r.dot.set_opacity(1.0);
-            let dirt = git.dirt(r.id);
-            r.tick.set_visible(dirt != DirtState::Clean);
-            set_class(&r.tick, "warning", dirt == DirtState::Dirty);
-            set_class(&r.tick, "dim-label", dirt == DirtState::IndexOnly);
-            r.tick.set_tooltip_text(match dirt {
-                DirtState::Clean => None,
-                DirtState::Dirty => Some("Changes since HEAD"),
-                DirtState::IndexOnly => Some("Staged changes only"),
-            });
+            paint_row_git(r, git.status_of(r.id).as_ref());
+        }
+    }
+
+    fn paint_switcher(&self, status: Option<&GitStatus>) {
+        const STATE_CLASSES: &[&str] = &[
+            "xgit-clean",
+            "xgit-staged",
+            "xgit-dirty",
+            "xgit-conflict",
+            "xgit-flat",
+            "xgit-r0",
+            "xgit-r1",
+            "xgit-r2",
+            "xgit-r3",
+            "xgit-r4",
+            "xgit-r5",
+            "xgit-r6",
+            "xgit-r7",
+            "xgit-r8",
+            "xgit-r9",
+            "xgit-r10",
+        ];
+        for cls in STATE_CLASSES {
+            self.switcher.remove_css_class(cls);
+        }
+        let Some(status) = status else { return };
+        if status.has_conflicts() {
+            self.switcher.add_css_class("xgit-conflict");
+            return;
+        }
+        match status.state {
+            DirtState::Clean => self.switcher.add_css_class("xgit-clean"),
+            DirtState::IndexOnly => self.switcher.add_css_class("xgit-staged"),
+            DirtState::Dirty => {
+                self.switcher.add_css_class("xgit-dirty");
+                let (add, del) = status.diff_totals();
+                let total = add + del;
+                if let Some(bucket) = (add * 10).checked_div(total) {
+                    self.switcher
+                        .add_css_class(&format!("xgit-r{}", bucket.min(10)));
+                } else {
+                    self.switcher.add_css_class("xgit-flat");
+                }
+            }
         }
     }
 
@@ -326,6 +390,67 @@ impl Sidebar {
             }
         }
     }
+}
+
+fn paint_row_git(r: &WsRow, status: Option<&GitStatus>) {
+    let Some(status) = status else {
+        r.tick.set_visible(false);
+        r.diff_bar.set_visible(false);
+        return;
+    };
+    if status.state == DirtState::Clean && !status.has_conflicts() {
+        r.tick.set_visible(true);
+        r.tick.set_tooltip_text(Some("Clean"));
+        r.diff_bar.set_visible(false);
+        return;
+    }
+    r.tick.set_visible(false);
+    r.diff_bar.set_visible(true);
+    let (add, del) = status.diff_totals();
+    let total = add + del;
+    let conflict = status.has_conflicts();
+    let empty = total == 0;
+    set_class(&r.diff_bar, "xconflict", empty && conflict);
+    set_class(
+        &r.diff_bar,
+        "xstaged",
+        empty && !conflict && status.state == DirtState::IndexOnly,
+    );
+    set_class(
+        &r.diff_bar,
+        "xdirty",
+        empty && !conflict && status.state == DirtState::Dirty,
+    );
+    if empty {
+        r.diff_add.set_visible(false);
+        r.diff_del.set_visible(false);
+    } else if add > 0 && del > 0 {
+        let w = ((DIFF_BAR_WIDTH as u64 * add as u64) / total as u64)
+            .clamp(3, (DIFF_BAR_WIDTH - 3) as u64);
+        r.diff_add.set_size_request(w as i32, -1);
+        r.diff_add.set_visible(true);
+        r.diff_del.set_visible(true);
+    } else if add > 0 {
+        r.diff_add.set_size_request(DIFF_BAR_WIDTH, -1);
+        r.diff_add.set_visible(true);
+        r.diff_del.set_visible(false);
+    } else {
+        r.diff_add.set_visible(false);
+        r.diff_del.set_visible(true);
+    }
+    let kind = if conflict {
+        "Merge conflicts"
+    } else if status.state == DirtState::IndexOnly {
+        "Staged changes only"
+    } else {
+        "Changes since HEAD"
+    };
+    let tip = if total > 0 {
+        format!("+{add} -{del} ({kind})")
+    } else {
+        kind.to_string()
+    };
+    r.diff_bar.set_tooltip_text(Some(&tip));
 }
 
 impl App {

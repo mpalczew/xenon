@@ -113,3 +113,15 @@ pub struct GitStatus {
     pub state: DirtState,
     pub files: Vec<GitFile>,
 }
+
+impl GitStatus {
+    pub fn diff_totals(&self) -> (u32, u32) {
+        self.files
+            .iter()
+            .fold((0, 0), |(add, del), f| (add + f.added, del + f.removed))
+    }
+
+    pub fn has_conflicts(&self) -> bool {
+        self.files.iter().any(GitFile::is_conflict)
+    }
+}

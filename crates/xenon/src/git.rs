@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use xenon_core::WorkspaceId;
-use xenon_git::status::{DirtState, GitStatus};
+use xenon_git::status::GitStatus;
 
 use crate::app::{App, defer};
 
@@ -38,13 +38,6 @@ impl GitHub {
             running: RefCell::default(),
             last: RefCell::default(),
         }
-    }
-
-    pub(crate) fn dirt(&self, ws: WorkspaceId) -> DirtState {
-        self.status
-            .borrow()
-            .get(&ws)
-            .map_or(DirtState::Clean, |s| s.state)
     }
 
     pub(crate) fn status_of(&self, ws: WorkspaceId) -> Option<GitStatus> {
