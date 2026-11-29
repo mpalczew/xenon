@@ -49,8 +49,22 @@ final class TerminalTextView: UITextView {
     var pinnedOffsetY: CGFloat?
     var onPaste: (() -> Void)?
     private var programmaticScrollDepth: Int = 0
+    private var isResizingBounds: Bool = false
 
-    var isProgrammaticScroll: Bool { programmaticScrollDepth > 0 }
+    var isProgrammaticScroll: Bool { programmaticScrollDepth > 0 || isResizingBounds }
+
+    override var bounds: CGRect {
+        willSet {
+            if newValue.size != bounds.size {
+                isResizingBounds = true
+            }
+        }
+        didSet {
+            if bounds.size != oldValue.size {
+                isResizingBounds = false
+            }
+        }
+    }
 
     func performProgrammaticScroll(_ body: () -> Void) {
         programmaticScrollDepth += 1
@@ -162,7 +176,6 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
     private var defaultAttrs: [NSAttributedString.Key: Any] = [:]
 
     private var lastSentFit: TerminalSize?
-    private var lastScrollBoundsSize: CGSize = .zero
     private var fitWorkItem: DispatchWorkItem?
     private var scrollSettleWorkItem: DispatchWorkItem?
     private var altWheelPan: UIPanGestureRecognizer?
@@ -479,10 +492,6 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        if scrollView.bounds.size != lastScrollBoundsSize {
-            lastScrollBoundsSize = scrollView.bounds.size
-            return
-        }
         guard let tv = container?.textView, !tv.isProgrammaticScroll else { return }
         guard currentSnapshot.buffer.hasFrame, !currentSnapshot.buffer.isAltScreen, lineHeight > 0 else { return }
         let maxY = max(0, scrollView.contentSize.height - scrollView.bounds.height)
