@@ -31,6 +31,7 @@ pub(crate) struct Sidebar {
     pub files: Rc<FilesView>,
     pub git: Rc<GitView>,
     pub git_page: adw::ViewStackPage,
+    git_btn: gtk::ToggleButton,
     git_bar: DiffBar,
     stack: adw::ViewStack,
     pub list: gtk::ListBox,
@@ -106,21 +107,10 @@ impl Sidebar {
         stack.add_titled_with_icon(&files.root, Some("files"), "Files", "folder-symbolic");
         let git_page =
             stack.add_titled_with_icon(&git.root, Some("git"), "Git", "xenon-git-symbolic");
-        let switcher = adw::InlineViewSwitcher::builder()
-            .display_mode(adw::InlineViewSwitcherDisplayMode::Icons)
-            .stack(&stack)
-            .build();
         let git_bar = DiffBar::new(18, 2);
-        git_bar.root.set_halign(gtk::Align::End);
-        git_bar.root.set_valign(gtk::Align::End);
-        git_bar.root.set_margin_end(12);
-        git_bar.root.set_margin_bottom(4);
-        git_bar.root.set_can_target(false);
-        let switcher_box = gtk::Overlay::new();
-        switcher_box.set_child(Some(&switcher));
-        switcher_box.add_overlay(&git_bar.root);
+        let (switcher, git_btn) = build_switcher(&stack, &git_page, &git_bar);
         let header = adw::HeaderBar::new();
-        header.set_title_widget(Some(&switcher_box));
+        header.set_title_widget(Some(&switcher));
         header.set_show_end_title_buttons(false);
         let root = adw::ToolbarView::new();
         root.add_css_class("sidebar-pane");
@@ -132,6 +122,7 @@ impl Sidebar {
             files,
             git,
             git_page,
+            git_btn,
             git_bar,
             stack,
             list,
@@ -313,7 +304,26 @@ impl Sidebar {
     pub(crate) fn paint(&self, model: &Model, git: &GitHub) {
         let active = model.active();
         let active_status = active.and_then(|id| git.status_of(id));
-        self.git_bar.paint(active_status.as_ref());
+        let status = active_status.as_ref();
+        self.git_bar.paint(status);
+        let conflict = status.is_some_and(GitStatus::has_conflicts);
+        let state = status.map(|s| s.state);
+        set_class(&self.git_btn, "xconflict", conflict);
+        set_class(
+            &self.git_btn,
+            "xclean",
+            !conflict && state == Some(DirtState::Clean),
+        );
+        set_class(
+            &self.git_btn,
+            "xstaged",
+            !conflict && state == Some(DirtState::IndexOnly),
+        );
+        set_class(
+            &self.git_btn,
+            "xdirty",
+            !conflict && state == Some(DirtState::Dirty),
+        );
         for r in self.rows.borrow().iter() {
             if Some(r.id) == active {
                 self.list.select_row(Some(&r.row));
@@ -337,6 +347,65 @@ impl Sidebar {
             }
         }
     }
+}
+
+fn build_switcher(
+    stack: &adw::ViewStack,
+    git_page: &adw::ViewStackPage,
+    git_bar: &DiffBar,
+) -> (gtk::Box, gtk::ToggleButton) {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    let specs = [
+        ("workspaces", "Workspaces", "view-grid-symbolic"),
+        ("files", "Files", "folder-symbolic"),
+        ("git", "Git", "xenon-git-symbolic"),
+    ];
+    let mut buttons: Vec<(&'static str, gtk::ToggleButton)> = Vec::new();
+    for (name, title, icon) in specs {
+        let btn = gtk::ToggleButton::new();
+        btn.add_css_class("flat");
+        btn.set_tooltip_text(Some(title));
+        let img = gtk::Image::from_icon_name(icon);
+        if name == "git" {
+            btn.add_css_class("xgit-tab");
+            let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            col.set_valign(gtk::Align::Center);
+            col.append(&img);
+            col.append(&git_bar.root);
+            btn.set_child(Some(&col));
+        } else {
+            btn.set_child(Some(&img));
+        }
+        if let Some((_, first)) = buttons.first() {
+            btn.set_group(Some(first));
+        }
+        let s = stack.clone();
+        btn.connect_toggled(move |b| {
+            if b.is_active() {
+                let s = s.clone();
+                glib::idle_add_local_once(move || s.set_visible_child_name(name));
+            }
+        });
+        row.append(&btn);
+        buttons.push((name, btn));
+    }
+    let git_btn = buttons[2].1.clone();
+    git_btn.set_visible(git_page.is_visible());
+    git_page.connect_visible_notify({
+        let git_btn = git_btn.clone();
+        move |p| git_btn.set_visible(p.is_visible())
+    });
+    let sync = move |s: &adw::ViewStack| {
+        let cur = s.visible_child_name();
+        for (name, btn) in &buttons {
+            if cur.as_deref() == Some(*name) && !btn.is_active() {
+                btn.set_active(true);
+            }
+        }
+    };
+    sync(stack);
+    stack.connect_visible_child_name_notify(sync);
+    (row, git_btn)
 }
 
 fn paint_row_git(r: &WsRow, status: Option<&GitStatus>) {
