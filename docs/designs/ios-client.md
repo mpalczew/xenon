@@ -327,11 +327,12 @@ public final class XenonSession {
   - `NSParagraphStyle` pins `minimumLineHeight == maximumLineHeight == lh` with
     `.byClipping`, giving exact `1 row == 1 lh` geometry. `CursorOverlayView` draws
     block/bar/underline at cell coordinates.
-  - ``TerminalScrollState`` is owned exclusively by the UI view (never mutated by
-    ``XenonClient``). Prepends and origin rebases are deferred while ``isDragging ||
-    isDecelerating`` (relying on the server's 3-screen preload) and while
-    `selectedRange.length
-    > 0` (so native iOS text selection handles never jump).
+  - `TerminalScrollState` is owned exclusively by the UI view (never mutated by
+    `XenonClient`) and resets on every tab switch or re-attach. `scrollViewDidScroll`
+    (guarded by `isProgrammaticScroll` / bounds-resize suppression) drives `follow` and
+    `Scroll` reports uniformly across touch, iPad trackpad, and mouse wheel. Renders
+    defer only while `selectedRange.length > 0` (so native iOS text selection handles
+    never jump); upward `heldRange` shifts render immediately in place.
   - `Fit` is measured from `bounds` constrained above `keyboardLayoutGuide`, skipped
     when off window or animating, and debounced 80ms — eliminating the iPadOS `8 × 168`
     Safari bug.
@@ -388,9 +389,8 @@ public final class XenonSession {
   to the cell-grid `CursorOverlayView` (same as `page.html`), in exchange for native iOS
   multi-line text selection, Copy, Share, OSC-8 links, and VoiceOver with ~1,000 fewer
   lines of code.
-- We accept deferring `NSTextStorage` mutations while text is selected or during active
-  deceleration, in exchange for rock-solid selection handles and smooth ProMotion
-  momentum.
+- We accept deferring `NSTextStorage` mutations while text is selected, in exchange for
+  rock-solid selection handles.
 - We accept `NSAllowsArbitraryLoads = true` in `Info.plist`, in exchange for speaking
   `xenon_phone`'s existing tailnet-only plain HTTP/WS without adding TLS or breaking
   `page.html`.
