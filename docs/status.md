@@ -9,8 +9,8 @@
   block (suspected inside list items). `crates/xenon_prose`
 - Phone remote: healthy; native scrollback and `ipc.sock` workspace close work with no
   window open. `docs/designs/mobile-remote-v2.md`
-- iOS & iPadOS client: live on internal TestFlight (Build 8); occasional mid-typing
-  disconnect observed on iPad (uninvestigated). `docs/designs/ios-client.md`
+- iOS & iPadOS client: live on internal TestFlight; occasional mid-typing disconnect
+  observed on iPad (uninvestigated). `docs/designs/ios-client.md`
 - Worklist: desktop list, capture dialog, and phone/iOS views not yet fully tried by
   hand. `docs/designs/workspace-worklist.md`
 - Keyboard: healthy; per-tab zoom not yet tried by hand. `crates/xenon/src/commands.rs`
