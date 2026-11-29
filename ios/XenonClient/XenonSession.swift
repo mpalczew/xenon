@@ -165,11 +165,16 @@ public final class XenonSession {
 
     public func closeTerminal(workspaceID: WorkspaceID, tabID: TabID) async throws(RemoteError) {
         let (endpoint, token) = try activeCredentials()
-        try await transport.closeTerminal(endpoint: endpoint, token: token, workspaceID: workspaceID, tabID: tabID)
+        do {
+            try await transport.closeTerminal(endpoint: endpoint, token: token, workspaceID: workspaceID, tabID: tabID)
+        } catch .server(let msg) where msg == "not found" {
+            // Already exited on the host; still clean up locally.
+        }
         rawTerminals[workspaceID]?.removeAll { $0.tabID == tabID }
         if attachedSelection == TerminalSelection(workspaceID: workspaceID, tabID: tabID) {
             await detach()
         }
+        _ = try? await refreshTerminals(workspaceID: workspaceID)
         try? await refreshWorkspaces()
     }
 
@@ -486,10 +491,21 @@ public final class XenonSession {
             tabDotsWorkspace = wsID
             tabDots = tDots
         case .closed(let notice):
-            if notice == .revoked {
+            switch notice {
+            case .tabClosed:
+                if let closed = attachedSelection {
+                    rawTerminals[closed.workspaceID]?.removeAll { $0.tabID == closed.tabID }
+                    attachedSelection = nil
+                    terminal = TerminalSnapshot(buffer: TerminalBuffer(), styles: terminal.styles)
+                    Task {
+                        _ = try? await refreshTerminals(workspaceID: closed.workspaceID)
+                        try? await refreshWorkspaces()
+                    }
+                }
+            case .revoked:
                 connection = .revoked
                 if let id = activeHost?.id { store.deleteToken(for: id) }
-            } else if notice == .serverStopping {
+            case .serverStopping:
                 connection = .serverStopped
             }
         case .taskInput(let prompt):

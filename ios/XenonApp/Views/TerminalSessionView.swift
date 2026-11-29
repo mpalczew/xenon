@@ -38,9 +38,10 @@ struct TerminalSessionView: View {
     }
 
     private var activeTab: TerminalTab? {
-        if let sel = selectedTab, sel.workspaceID == workspace.id {
-            return tabs.first(where: { $0.tabID == sel.tabID })
-                ?? TerminalTab(tabID: sel.tabID, title: nil, cwd: workspace.rootPath, dot: nil)
+        if let sel = selectedTab, sel.workspaceID == workspace.id,
+           let found = tabs.first(where: { $0.tabID == sel.tabID })
+        {
+            return found
         }
         return tabs.first
     }
@@ -136,6 +137,13 @@ struct TerminalSessionView: View {
                         .buttonStyle(.borderedProminent)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .onChange(of: tabs) { _, next in
+            if let sel = selectedTab, sel.workspaceID == workspace.id,
+               !next.contains(where: { $0.tabID == sel.tabID })
+            {
+                selectedTab = next.first.map { TerminalSelection(workspaceID: workspace.id, tabID: $0.tabID) }
             }
         }
         .onChange(of: pickedPhoto) { _, item in
