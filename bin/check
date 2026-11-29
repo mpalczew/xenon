@@ -77,8 +77,11 @@ gate_ios() {
     return $?
   fi
   local ios_home="${XENON_IOS_HOME:-$HOME/.cache/ios-sdk}"
-  local profile="${XENON_PROVISIONING_PROFILE:-${XENON_SIGNING_DIR:-$HOME/.xenon-signing}/profile.mobileprovision}"
-  if command -v bazel >/dev/null 2>&1 && [ -d "$ios_home/sdk" ] && [ -f "$profile" ]; then
+  local has_profile=0 p
+  for p in "${XENON_PROVISIONING_PROFILE:-}" "${XENON_SIGNING_DIR:-$HOME/.xenon-signing}/profile.mobileprovision"; do
+    [ -n "$p" ] && [ -f "$p" ] && { has_profile=1; break; }
+  done
+  if command -v bazel >/dev/null 2>&1 && [ -d "$ios_home/sdk" ] && [ "$has_profile" = 1 ]; then
     step ios build env PATH="$ios_home/swift/usr/bin:$PATH" bazel build --config=quiet --config=linux_ios //ios:Xenon_linux
     return $?
   fi
