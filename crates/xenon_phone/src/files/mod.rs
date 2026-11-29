@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 use xenon_core::MAX_EDITOR_BYTES;
@@ -186,9 +186,17 @@ fn content_type_for(path: &Path) -> &'static str {
     }
 }
 
-const GIT_CACHE_TTL: Duration = Duration::from_secs(5);
+const GIT_CACHE_TTL: Duration = Duration::from_secs(2);
 
-type GitCache = HashMap<PathBuf, (Instant, HashMap<String, FileGitStatus>)>;
+#[derive(Default)]
+struct GitCacheEntry {
+    generation: u64,
+    refreshed_at: Option<Instant>,
+    index_mtime: Option<SystemTime>,
+    map: HashMap<String, FileGitStatus>,
+}
+
+type GitCache = HashMap<PathBuf, GitCacheEntry>;
 
 fn git_cache() -> &'static Mutex<GitCache> {
     static CACHE: OnceLock<Mutex<GitCache>> = OnceLock::new();
@@ -197,19 +205,31 @@ fn git_cache() -> &'static Mutex<GitCache> {
 
 pub(super) fn invalidate_git_cache(canon_root: &Path) {
     let mut cache = git_cache().lock().unwrap_or_else(|e| e.into_inner());
-    cache.remove(canon_root);
+    let entry = cache.entry(canon_root.to_path_buf()).or_default();
+    entry.generation = entry.generation.wrapping_add(1);
+    entry.refreshed_at = None;
+}
+
+fn git_index_mtime(canon_root: &Path) -> Option<SystemTime> {
+    fs::metadata(canon_root.join(".git/index"))
+        .ok()
+        .and_then(|m| m.modified().ok())
 }
 
 fn git_status_map(canon_root: &Path) -> HashMap<String, FileGitStatus> {
     let now = Instant::now();
-    {
-        let cache = git_cache().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((at, map)) = cache.get(canon_root)
-            && now.duration_since(*at) < GIT_CACHE_TTL
+    let index_mtime = git_index_mtime(canon_root);
+    let start_gen = {
+        let mut cache = git_cache().lock().unwrap_or_else(|e| e.into_inner());
+        let entry = cache.entry(canon_root.to_path_buf()).or_default();
+        if let Some(at) = entry.refreshed_at
+            && now.duration_since(at) < GIT_CACHE_TTL
+            && entry.index_mtime == index_mtime
         {
-            return map.clone();
+            return entry.map.clone();
         }
-    }
+        entry.generation
+    };
     let map: HashMap<String, FileGitStatus> = xenon_git::measure::measure(canon_root)
         .map(|status| {
             status
@@ -230,7 +250,12 @@ fn git_status_map(canon_root: &Path) -> HashMap<String, FileGitStatus> {
         })
         .unwrap_or_default();
     let mut cache = git_cache().lock().unwrap_or_else(|e| e.into_inner());
-    cache.insert(canon_root.to_path_buf(), (Instant::now(), map.clone()));
+    let entry = cache.entry(canon_root.to_path_buf()).or_default();
+    if entry.generation == start_gen {
+        entry.refreshed_at = Some(Instant::now());
+        entry.index_mtime = git_index_mtime(canon_root);
+        entry.map = map.clone();
+    }
     map
 }
 
