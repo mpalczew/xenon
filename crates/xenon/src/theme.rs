@@ -18,28 +18,17 @@ listbox.xworkspaces > row.xdragging { opacity: 0.45; }
 .xdiff-note { padding: 14px 16px; }
 .xdiff-half.right { border-left: 1px solid @borders; }
 .xclean-tick { opacity: 0.72; }
-.xdiff-bar { border-radius: 99px; background: alpha(currentColor, 0.12); min-width: 28px; min-height: 4px; }
+.xdiff-bar { border-radius: 99px; background: alpha(currentColor, 0.12); }
+.xdiff-bar.xclean { background: @success_color; }
 .xdiff-bar.xdirty { background: @warning_color; }
 .xdiff-bar.xstaged { background: @accent_color; }
 .xdiff-bar.xconflict { background: @error_color; }
 .xdiff-add { background: @success_color; }
 .xdiff-del { background: @error_color; }
-.xswitcher.xgit-clean button:last-child { color: @success_color; background-image: linear-gradient(to right, @success_color, @success_color); background-size: 18px 2px; background-position: center bottom 3px; background-repeat: no-repeat; }
-.xswitcher.xgit-staged button:last-child { color: @accent_color; background-image: linear-gradient(to right, @accent_color, @accent_color); background-size: 18px 2px; background-position: center bottom 3px; background-repeat: no-repeat; }
-.xswitcher.xgit-dirty button:last-child { color: @warning_color; background-size: 18px 2px; background-position: center bottom 3px; background-repeat: no-repeat; }
-.xswitcher.xgit-conflict button:last-child { color: @error_color; background-image: linear-gradient(to right, @error_color, @error_color); background-size: 18px 2px; background-position: center bottom 3px; background-repeat: no-repeat; }
-.xswitcher.xgit-flat button:last-child { background-image: linear-gradient(to right, @warning_color, @warning_color); }
-.xswitcher.xgit-r0 button:last-child { background-image: linear-gradient(to right, @error_color, @error_color); }
-.xswitcher.xgit-r1 button:last-child { background-image: linear-gradient(to right, @success_color 0%, @success_color 10%, @error_color 10%, @error_color 100%); }
-.xswitcher.xgit-r2 button:last-child { background-image: linear-gradient(to right, @success_color 0%, @success_color 20%, @error_color 20%, @error_color 100%); }
-.xswitcher.xgit-r3 button:last-child { background-image: linear-gradient(to right, @success_color 0%, @success_color 30%, @error_color 30%, @error_color 100%); }
-.xswitcher.xgit-r4 button:last-child { background-image: linear-gradient(to right, @success_color 0%, @success_color 40%, @error_color 40%, @error_color 100%); }
-.xswitcher.xgit-r5 button:last-child { background-image: linear-gradient(to right, @success_color 0%, @success_color 50%, @error_color 50%, @error_color 100%); }
-.xswitcher.xgit-r6 button:last-child { background-image: linear-gradient(to right, @success_color 0%, @success_color 60%, @error_color 60%, @error_color 100%); }
-.xswitcher.xgit-r7 button:last-child { background-image: linear-gradient(to right, @success_color 0%, @success_color 70%, @error_color 70%, @error_color 100%); }
-.xswitcher.xgit-r8 button:last-child { background-image: linear-gradient(to right, @success_color 0%, @success_color 80%, @error_color 80%, @error_color 100%); }
-.xswitcher.xgit-r9 button:last-child { background-image: linear-gradient(to right, @success_color 0%, @success_color 90%, @error_color 90%, @error_color 100%); }
-.xswitcher.xgit-r10 button:last-child { background-image: linear-gradient(to right, @success_color, @success_color); }
+.xgit-tab.xclean { color: @success_color; }
+.xgit-tab.xstaged { color: @accent_color; }
+.xgit-tab.xdirty { color: @warning_color; }
+.xgit-tab.xconflict { color: @error_color; }
 ";
 
 pub(crate) fn scheme(dark: bool) -> Option<sourceview::StyleScheme> {

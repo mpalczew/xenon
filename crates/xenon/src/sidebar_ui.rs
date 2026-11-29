@@ -1,7 +1,81 @@
 use adw::prelude::*;
 use gtk::pango;
+use xenon_git::status::{DirtState, GitStatus};
 
 use crate::pane::set_class;
+
+pub(crate) struct DiffBar {
+    pub root: gtk::Box,
+    add: gtk::Box,
+    del: gtk::Box,
+    width: i32,
+}
+
+impl DiffBar {
+    pub(crate) fn new(width: i32, height: i32) -> Self {
+        let add = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        add.add_css_class("xdiff-add");
+        let del = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        del.add_css_class("xdiff-del");
+        del.set_hexpand(true);
+        let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        root.add_css_class("xdiff-bar");
+        root.set_size_request(width, height);
+        root.set_halign(gtk::Align::Center);
+        root.set_valign(gtk::Align::Center);
+        root.set_overflow(gtk::Overflow::Hidden);
+        root.append(&add);
+        root.append(&del);
+        Self {
+            root,
+            add,
+            del,
+            width,
+        }
+    }
+
+    pub(crate) fn paint(&self, status: Option<&GitStatus>) {
+        let Some(status) = status else {
+            self.root.set_visible(false);
+            return;
+        };
+        self.root.set_visible(true);
+        let conflict = status.has_conflicts();
+        let clean = status.state == DirtState::Clean && !conflict;
+        let (add, del) = status.diff_totals();
+        let total = add + del;
+        let solid = clean || total == 0;
+        set_class(&self.root, "xclean", clean);
+        set_class(&self.root, "xconflict", !clean && solid && conflict);
+        set_class(
+            &self.root,
+            "xstaged",
+            !clean && solid && !conflict && status.state == DirtState::IndexOnly,
+        );
+        set_class(
+            &self.root,
+            "xdirty",
+            !clean && solid && !conflict && status.state == DirtState::Dirty,
+        );
+        if solid {
+            self.add.set_visible(false);
+            self.del.set_visible(false);
+        } else if add > 0 && del > 0 {
+            let w =
+                ((self.width as u64 * add as u64) / total as u64).clamp(2, (self.width - 2) as u64);
+            self.add.set_size_request(w as i32, -1);
+            self.add.set_visible(true);
+            self.del.set_visible(true);
+        } else if add > 0 {
+            self.add.set_size_request(self.width, -1);
+            self.add.set_visible(true);
+            self.del.set_visible(false);
+        } else {
+            self.add.set_visible(false);
+            self.del.set_visible(true);
+        }
+    }
+}
 
 pub(crate) struct Row {
     pub root: gtk::Box,
