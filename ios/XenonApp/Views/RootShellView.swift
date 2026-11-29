@@ -14,7 +14,7 @@ struct RootShellView: View {
     }
 
     @State private var selectedWorkspaceID: WorkspaceID?
-    @State private var selectedTab: TerminalSelection?
+    @State private var selectedTabByWorkspace: [WorkspaceID: TabID] = [:]
     @State private var sidebarPage: SidebarPage = .workspaces
     @State private var openDocuments: [WorkspaceID: [WorkspaceDocument]] = [:]
     @State private var activeFilePathByWorkspace: [WorkspaceID: String] = [:]
@@ -71,7 +71,7 @@ struct RootShellView: View {
             guard let started else { return }
             selectedWorkspaceID = started.workspaceID
             activeFilePathByWorkspace[started.workspaceID] = nil
-            selectedTab = TerminalSelection(workspaceID: started.workspaceID, tabID: started.tabID)
+            selectedTabByWorkspace[started.workspaceID] = started.tabID
             if sizeClass == .compact && !phonePath.contains(started.workspaceID) {
                 phonePath = [started.workspaceID]
             }
@@ -470,7 +470,18 @@ struct RootShellView: View {
             TerminalSessionView(
                 session: session,
                 workspace: ws,
-                selectedTab: $selectedTab,
+                selectedTab: Binding(
+                    get: {
+                        selectedTabByWorkspace[ws.id].map { TerminalSelection(workspaceID: ws.id, tabID: $0) }
+                    },
+                    set: { next in
+                        if let next {
+                            selectedTabByWorkspace[next.workspaceID] = next.tabID
+                        } else {
+                            selectedTabByWorkspace.removeValue(forKey: ws.id)
+                        }
+                    }
+                ),
                 openFiles: openDocuments[ws.id] ?? [],
                 activeFilePath: Binding(
                     get: { activeFilePathByWorkspace[ws.id] },
@@ -539,23 +550,25 @@ struct RootShellView: View {
 
     private func selectWorkspace(_ id: WorkspaceID, preferredTab: TabID? = nil) {
         selectedWorkspaceID = id
+        if let preferredTab {
+            selectedTabByWorkspace[id] = preferredTab
+        }
         Task {
             let tabs = (try? await session.refreshTerminals(workspaceID: id)) ?? session.terminals(for: id)
             guard selectedWorkspaceID == id else { return }
             if let preferredTab, tabs.contains(where: { $0.tabID == preferredTab }) {
-                selectedTab = TerminalSelection(workspaceID: id, tabID: preferredTab)
+                selectedTabByWorkspace[id] = preferredTab
                 return
             }
-            if let current = selectedTab,
-               current.workspaceID == id,
-               tabs.contains(where: { $0.tabID == current.tabID })
+            if let remembered = selectedTabByWorkspace[id],
+               tabs.contains(where: { $0.tabID == remembered })
             {
                 return
             }
             if let first = tabs.first {
-                selectedTab = TerminalSelection(workspaceID: id, tabID: first.tabID)
+                selectedTabByWorkspace[id] = first.tabID
             } else {
-                selectedTab = nil
+                selectedTabByWorkspace.removeValue(forKey: id)
             }
         }
     }
@@ -632,7 +645,7 @@ struct RootShellView: View {
                         Button {
                             Task {
                                 selectedWorkspaceID = nil
-                                selectedTab = nil
+                                selectedTabByWorkspace = [:]
                                 openDocuments = [:]
                                 activeFilePathByWorkspace = [:]
                                 await session.switchHost(host.id)
