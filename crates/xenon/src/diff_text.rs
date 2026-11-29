@@ -58,40 +58,30 @@ pub(crate) enum Kind {
 pub(crate) struct Line {
     pub text: String,
     pub kind: Kind,
-    pub old: u32,
-    pub new: u32,
     pub words: Vec<(i32, i32)>,
 }
 
 impl Line {
     fn filler() -> Self {
-        Self::plain("", Kind::Filler, 0, 0)
+        Self::plain("", Kind::Filler)
     }
 
-    fn plain(text: &str, kind: Kind, old: u32, new: u32) -> Self {
+    fn plain(text: &str, kind: Kind) -> Self {
         let text = text.trim_end_matches(['\r', '\n']).to_string();
         Self {
             text,
             kind,
-            old,
-            new,
             words: Vec::new(),
         }
     }
 
     fn of_change(change: &InlineChange<str>) -> Self {
-        let number = |i: Option<usize>| i.map_or(0, |i| i as u32 + 1);
         let kind = if change.tag() == ChangeTag::Delete {
             Kind::Removed
         } else {
             Kind::Added
         };
-        let mut line = Self::plain(
-            "",
-            kind,
-            number(change.old_index()),
-            number(change.new_index()),
-        );
+        let mut line = Self::plain("", kind);
         let mut at = 0;
         for (changed, part) in change.iter_strings_lossy() {
             let part = part.trim_end_matches(['\r', '\n']);
@@ -178,7 +168,7 @@ impl Doc {
             let header = format!("@@ -{} +{} @@", range(true), range(false));
             let at = page.sides[0].len() as i32;
             for side in &mut page.sides {
-                side.push(Line::plain(&header, Kind::Header, 0, 0));
+                side.push(Line::plain(&header, Kind::Header));
             }
             let first_change = group.iter().find(|o| !matches!(o, DiffOp::Equal { .. }));
             page.hunks.push(Hunk {
@@ -186,18 +176,11 @@ impl Doc {
                 target: first_change.map_or(0, |o| o.new_range().start as u32 + 1),
             });
             for op in &group {
-                if let DiffOp::Equal {
-                    old_index,
-                    new_index,
-                    len,
-                } = *op
-                {
+                if let DiffOp::Equal { old_index, len, .. } = *op {
                     for i in 0..len {
                         let line = Line::plain(
                             diff.old_slice(old_index + i).unwrap_or_default(),
                             Kind::Context,
-                            (old_index + i + 1) as u32,
-                            (new_index + i + 1) as u32,
                         );
                         page.sides.iter_mut().for_each(|s| s.push(line.clone()));
                     }

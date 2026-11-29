@@ -1,8 +1,6 @@
 use super::*;
 use crate::diff_text::{Kind, Line};
 
-type Column = fn(&Line) -> u32;
-
 fn rgba(hex: &str, alpha: f32) -> gdk::RGBA {
     let c = gdk::RGBA::parse(hex).unwrap_or(gdk::RGBA::new(0.5, 0.5, 0.5, 1.0));
     gdk::RGBA::new(c.red(), c.green(), c.blue(), alpha)
@@ -91,11 +89,6 @@ impl DiffView {
         let lang = sourceview::LanguageManager::default()
             .guess_language(Some(std::path::Path::new(&self.path)), None::<&str>);
         let split = page.sides.len() > 1;
-        let columns: [&[Column]; 2] = if split {
-            [&[|l| l.old], &[|l| l.new]]
-        } else {
-            [&[|l| l.old, |l| l.new], &[]]
-        };
         for (i, lines) in page.sides.iter().enumerate() {
             let buf = sourceview::Buffer::new(None);
             let text: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
@@ -115,31 +108,6 @@ impl DiffView {
             view.set_left_margin(6);
             view.set_hexpand(true);
             set_marks(&view, &tints);
-            let gutter = sourceview::prelude::ViewExt::gutter(&view, gtk::TextWindowType::Left);
-            for (n, number) in columns[i].iter().enumerate() {
-                let digits = lines
-                    .iter()
-                    .map(number)
-                    .max()
-                    .unwrap_or(0)
-                    .to_string()
-                    .len();
-                let (w, _) = view
-                    .create_pango_layout(Some(&"0".repeat(digits.max(3))))
-                    .pixel_size();
-                let numbers: Vec<u32> = lines.iter().map(number).collect();
-                let column = sourceview::GutterRendererText::new();
-                column.set_xalign(1.0);
-                column.set_xpad(6);
-                column.set_width_request(w + 12);
-                column.add_css_class("dim-label");
-                // sync: the renderer draws the text as soon as the handler returns
-                column.connect_query_data(move |column, _, line| {
-                    let n = numbers.get(line as usize).copied().unwrap_or(0);
-                    column.set_text(&if n == 0 { String::new() } else { n.to_string() });
-                });
-                gutter.insert(&column, n as i32);
-            }
             mark_lines(&buf, lines, &words);
             let pane = gtk::ScrolledWindow::new();
             pane.set_child(Some(&view));
