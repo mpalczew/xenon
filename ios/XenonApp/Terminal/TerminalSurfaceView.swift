@@ -162,6 +162,7 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
     private var defaultAttrs: [NSAttributedString.Key: Any] = [:]
 
     private var lastSentFit: TerminalSize?
+    private var lastScrollBoundsSize: CGSize = .zero
     private var fitWorkItem: DispatchWorkItem?
     private var scrollSettleWorkItem: DispatchWorkItem?
     private var altWheelPan: UIPanGestureRecognizer?
@@ -252,7 +253,9 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
             tv.pinnedOffsetY = nil
         }
         if !wasFollowing {
-            onFollowChanged(true)
+            DispatchQueue.main.async { [weak self] in
+                self?.onFollowChanged(true)
+            }
         }
     }
 
@@ -476,6 +479,10 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if scrollView.bounds.size != lastScrollBoundsSize {
+            lastScrollBoundsSize = scrollView.bounds.size
+            return
+        }
         guard let tv = container?.textView, !tv.isProgrammaticScroll else { return }
         guard currentSnapshot.buffer.hasFrame, !currentSnapshot.buffer.isAltScreen, lineHeight > 0 else { return }
         let maxY = max(0, scrollView.contentSize.height - scrollView.bounds.height)
