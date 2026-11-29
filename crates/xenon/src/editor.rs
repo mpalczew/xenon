@@ -94,9 +94,7 @@ impl EditorView {
     pub(crate) fn new(app: &Rc<App>, ws: WorkspaceId, tab: TabId, path: &Path) -> Rc<Self> {
         let buffer = sourceview::Buffer::new(None);
         buffer.set_highlight_syntax(true);
-        if let Some(lang) =
-            sourceview::LanguageManager::default().guess_language(Some(path), None::<&str>)
-        {
+        if let Some(lang) = crate::theme::language(path) {
             buffer.set_language(Some(&lang));
         }
         let view = sourceview::View::with_buffer(&buffer);

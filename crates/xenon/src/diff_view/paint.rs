@@ -86,8 +86,7 @@ impl DiffView {
         ];
         let words = [("w-add", rgba(green, 0.35)), ("w-del", rgba(red, 0.35))];
         let scheme = crate::theme::scheme(crate::theme::dark());
-        let lang = sourceview::LanguageManager::default()
-            .guess_language(Some(std::path::Path::new(&self.path)), None::<&str>);
+        let lang = crate::theme::language(std::path::Path::new(&self.path));
         let split = page.sides.len() > 1;
         for (i, lines) in page.sides.iter().enumerate() {
             let buf = sourceview::Buffer::new(None);

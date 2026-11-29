@@ -48,9 +48,13 @@ impl Prose {
 
     fn highlight(&self, lang: &str, text: &str) -> Vec<(Range<usize>, gtk::TextTag)> {
         let langs = sourceview::LanguageManager::default();
+        let lang_id = match lang {
+            "env" | "dotenv" => "sh",
+            other => other,
+        };
         let Some(lang) = langs
-            .language(lang)
-            .or_else(|| langs.guess_language(Some(&format!("x.{lang}")), None))
+            .language(lang_id)
+            .or_else(|| langs.guess_language(Some(&format!("x.{lang_id}")), None))
         else {
             return Vec::new();
         };
