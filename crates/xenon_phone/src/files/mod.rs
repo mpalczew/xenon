@@ -3,7 +3,8 @@ mod write;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 use xenon_core::MAX_EDITOR_BYTES;
@@ -83,6 +84,23 @@ pub(super) fn confine_existing(canon_root: &Path, rel: &RelPath) -> Result<PathB
         return Err(FileError::Forbidden("outside workspace".into()));
     }
     Ok(canon)
+}
+
+pub(super) fn confine_entry(canon_root: &Path, rel: &RelPath) -> Result<PathBuf, FileError> {
+    let target = canon_root.join(&rel.0);
+    let parent = target
+        .parent()
+        .ok_or_else(|| FileError::BadRequest("invalid path".into()))?;
+    let canon_parent = fs::canonicalize(parent).map_err(map_io)?;
+    if !canon_parent.starts_with(canon_root) {
+        return Err(FileError::Forbidden("outside workspace".into()));
+    }
+    let name = target
+        .file_name()
+        .ok_or_else(|| FileError::BadRequest("invalid path".into()))?;
+    let entry = canon_parent.join(name);
+    fs::symlink_metadata(&entry).map_err(map_io)?;
+    Ok(entry)
 }
 
 pub(super) fn confine_write_target(
@@ -168,25 +186,52 @@ fn content_type_for(path: &Path) -> &'static str {
     }
 }
 
+const GIT_CACHE_TTL: Duration = Duration::from_secs(5);
+
+type GitCache = HashMap<PathBuf, (Instant, HashMap<String, FileGitStatus>)>;
+
+fn git_cache() -> &'static Mutex<GitCache> {
+    static CACHE: OnceLock<Mutex<GitCache>> = OnceLock::new();
+    CACHE.get_or_init(Mutex::default)
+}
+
+pub(super) fn invalidate_git_cache(canon_root: &Path) {
+    let mut cache = git_cache().lock().unwrap_or_else(|e| e.into_inner());
+    cache.remove(canon_root);
+}
+
 fn git_status_map(canon_root: &Path) -> HashMap<String, FileGitStatus> {
-    let Some(status) = xenon_git::measure::measure(canon_root) else {
-        return HashMap::new();
-    };
-    status
-        .files
-        .into_iter()
-        .map(|f| {
-            let s = match f.kind() {
-                ChangeKind::Modified => FileGitStatus::Modified,
-                ChangeKind::Added => FileGitStatus::Added,
-                ChangeKind::Deleted => FileGitStatus::Deleted,
-                ChangeKind::Renamed => FileGitStatus::Renamed,
-                ChangeKind::Untracked => FileGitStatus::Untracked,
-                ChangeKind::Conflict => FileGitStatus::Conflict,
-            };
-            (f.path, s)
+    let now = Instant::now();
+    {
+        let cache = git_cache().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, map)) = cache.get(canon_root)
+            && now.duration_since(*at) < GIT_CACHE_TTL
+        {
+            return map.clone();
+        }
+    }
+    let map: HashMap<String, FileGitStatus> = xenon_git::measure::measure(canon_root)
+        .map(|status| {
+            status
+                .files
+                .into_iter()
+                .map(|f| {
+                    let s = match f.kind() {
+                        ChangeKind::Modified => FileGitStatus::Modified,
+                        ChangeKind::Added => FileGitStatus::Added,
+                        ChangeKind::Deleted => FileGitStatus::Deleted,
+                        ChangeKind::Renamed => FileGitStatus::Renamed,
+                        ChangeKind::Untracked => FileGitStatus::Untracked,
+                        ChangeKind::Conflict => FileGitStatus::Conflict,
+                    };
+                    (f.path, s)
+                })
+                .collect()
         })
-        .collect()
+        .unwrap_or_default();
+    let mut cache = git_cache().lock().unwrap_or_else(|e| e.into_inner());
+    cache.insert(canon_root.to_path_buf(), (Instant::now(), map.clone()));
+    map
 }
 
 fn read_document_at(rel: &str, target: &Path) -> Result<FileDocumentWire, FileError> {

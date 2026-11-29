@@ -6,8 +6,8 @@ use uuid::Uuid;
 use xenon_core::MAX_EDITOR_BYTES;
 
 use super::{
-    FileError, RelPath, canon_workspace, confine_existing, confine_write_target, conflict, map_io,
-    modified_ms, sha256_hex,
+    FileError, RelPath, canon_workspace, confine_entry, confine_write_target, conflict,
+    invalidate_git_cache, map_io, modified_ms, sha256_hex,
 };
 use crate::Phone;
 use crate::remote::{
@@ -63,6 +63,7 @@ impl Phone {
             return Err(map_io(err));
         }
 
+        invalidate_git_cache(&canon_root);
         let meta = fs::metadata(&target).ok();
         Ok(WriteFileResponse {
             path: rel.0,
@@ -74,7 +75,7 @@ impl Phone {
 
     pub(crate) fn file_op(&self, workspace_id: &str, op: FileOpRequest) -> Result<(), FileError> {
         let canon_root = canon_workspace(workspace_id)?;
-        match op {
+        let res = match op {
             FileOpRequest::Mkdir { path } => {
                 let rel = RelPath::parse(&path, false)?;
                 let target = confine_write_target(&canon_root, &rel, true)?;
@@ -83,26 +84,31 @@ impl Phone {
             FileOpRequest::Rename { from, to } => {
                 let from_rel = RelPath::parse(&from, false)?;
                 let to_rel = RelPath::parse(&to, false)?;
-                let src = confine_existing(&canon_root, &from_rel)?;
+                let src = confine_entry(&canon_root, &from_rel)?;
                 let dst = confine_write_target(&canon_root, &to_rel, true)?;
-                if dst.exists() {
+                if fs::symlink_metadata(&dst).is_ok() {
                     return Err(FileError::BadRequest("destination already exists".into()));
                 }
                 fs::rename(&src, &dst).map_err(map_io)
             }
             FileOpRequest::Delete { path } => {
                 let rel = RelPath::parse(&path, false)?;
-                let target = confine_existing(&canon_root, &rel)?;
+                let target = confine_entry(&canon_root, &rel)?;
                 if target == canon_root {
                     return Err(FileError::Forbidden("cannot delete workspace root".into()));
                 }
-                if target.is_dir() {
+                let meta = fs::symlink_metadata(&target).map_err(map_io)?;
+                if meta.is_dir() {
                     fs::remove_dir_all(&target).map_err(map_io)
                 } else {
                     fs::remove_file(&target).map_err(map_io)
                 }
             }
+        };
+        if res.is_ok() {
+            invalidate_git_cache(&canon_root);
         }
+        res
     }
 }
 
