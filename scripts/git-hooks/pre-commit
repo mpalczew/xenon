@@ -36,10 +36,10 @@ cd "$work"
 
 rc=0
 ./bin/check format || rc=1
-if printf '%s\n' "$staged" | grep -qE '^(crates/|Cargo\.(toml|lock)|rust-toolchain\.toml|rustfmt\.toml|clippy\.toml|bin/check)'; then
+if printf '%s\n' "$staged" | grep -qE '^(crates/|assets/|\.cargo/|Cargo\.(toml|lock)|rust-toolchain\.toml|rustfmt\.toml|clippy\.toml|scripts/check-rust-shape|scripts/rust-shape-baseline\.tsv|bin/check)'; then
     ./bin/check rust || rc=1
 fi
-if printf '%s\n' "$staged" | grep -qE '^(ios/|build_defs/|MODULE\.bazel|\.bazelrc|bin/check)'; then
+if printf '%s\n' "$staged" | grep -qE '^(ios/|build_defs/|BUILD\.bazel|MODULE\.bazel|\.bazel(rc|ignore|version)|bin/check)'; then
     ./bin/check ios || rc=1
 fi
 exit "$rc"
