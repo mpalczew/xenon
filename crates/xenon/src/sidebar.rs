@@ -379,9 +379,13 @@ fn build_switcher(
         if let Some((_, first)) = buttons.first() {
             btn.set_group(Some(first));
         }
-        let s = stack.clone();
+        let weak_stack = stack.downgrade();
         btn.connect_toggled(move |b| {
-            if b.is_active() {
+            if b.is_active()
+                && let Some(s) = weak_stack.upgrade()
+                // sync: skip redundant switch when sync() activates the button
+                && s.visible_child_name().as_deref() != Some(name)
+            {
                 // sync: user toggle switches stack immediately without idle races
                 s.set_visible_child_name(name);
             }
@@ -391,17 +395,24 @@ fn build_switcher(
     }
     let git_btn = buttons[2].1.clone();
     git_btn.set_visible(git_page.is_visible());
-    git_page.connect_visible_notify({
-        let git_btn = git_btn.clone();
-        move |p| {
+    let weak_git = git_btn.downgrade();
+    git_page.connect_visible_notify(move |p| {
+        if let Some(btn) = weak_git.upgrade() {
             // sync: visibility only, does not mutate stack selection
-            git_btn.set_visible(p.is_visible());
+            btn.set_visible(p.is_visible());
         }
     });
+    let weak_btns: Vec<_> = buttons
+        .iter()
+        .map(|(name, btn)| (*name, btn.downgrade()))
+        .collect();
     let sync = move |s: &adw::ViewStack| {
         let cur = s.visible_child_name();
-        for (name, btn) in &buttons {
-            if cur.as_deref() == Some(*name) && !btn.is_active() {
+        for (name, weak) in &weak_btns {
+            if cur.as_deref() == Some(*name)
+                && let Some(btn) = weak.upgrade()
+                && !btn.is_active()
+            {
                 btn.set_active(true);
             }
         }
