@@ -253,7 +253,7 @@ fn git_status_map(canon_root: &Path) -> HashMap<String, FileGitStatus> {
     let entry = cache.entry(canon_root.to_path_buf()).or_default();
     if entry.generation == start_gen {
         entry.refreshed_at = Some(Instant::now());
-        entry.index_mtime = git_index_mtime(canon_root);
+        entry.index_mtime = index_mtime;
         entry.map = map.clone();
     }
     map
