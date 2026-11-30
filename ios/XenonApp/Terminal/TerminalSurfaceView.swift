@@ -72,8 +72,41 @@ final class TerminalTextView: UITextView {
         body()
     }
 
-    /// Never let UITextView auto-scroll to `selectedRange` ({0, 0}) when `textStorage` updates.
+    /// Never let UITextView auto-scroll to `selectedRange` ({0, 0}) on text or selection changes.
     override func scrollRangeToVisible(_ range: NSRange) {}
+    override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {}
+
+    override var selectedRange: NSRange {
+        get { super.selectedRange }
+        set {
+            let saved = contentOffset
+            performProgrammaticScroll {
+                super.selectedRange = newValue
+                restorePinnedOffset(fallback: saved)
+            }
+        }
+    }
+
+    override var selectedTextRange: UITextRange? {
+        get { super.selectedTextRange }
+        set {
+            let saved = contentOffset
+            performProgrammaticScroll {
+                super.selectedTextRange = newValue
+                restorePinnedOffset(fallback: saved)
+            }
+        }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let saved = contentOffset
+        var resigned = false
+        performProgrammaticScroll {
+            resigned = super.resignFirstResponder()
+            restorePinnedOffset(fallback: saved)
+        }
+        return resigned
+    }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(UIResponderStandardEditActions.paste(_:)) {
@@ -87,18 +120,29 @@ final class TerminalTextView: UITextView {
     }
 
     override func layoutSubviews() {
-        super.layoutSubviews()
-        guard !isDragging, !isDecelerating else { return }
+        if isDragging || isDecelerating {
+            super.layoutSubviews()
+            return
+        }
+        let saved = contentOffset
+        performProgrammaticScroll {
+            super.layoutSubviews()
+            restorePinnedOffset(fallback: saved)
+        }
+    }
+
+    private func restorePinnedOffset(fallback: CGPoint) {
         let maxY = max(0, contentSize.height - bounds.height)
+        let targetY: CGFloat
         if pinToBottom {
-            if abs(contentOffset.y - maxY) > 0.5 {
-                performProgrammaticScroll { contentOffset.y = maxY }
-            }
-        } else if let target = pinnedOffsetY {
-            let clamped = min(max(0, target), maxY)
-            if abs(contentOffset.y - clamped) > 0.5 {
-                performProgrammaticScroll { contentOffset.y = clamped }
-            }
+            targetY = maxY
+        } else if let pinned = pinnedOffsetY {
+            targetY = min(max(0, pinned), maxY)
+        } else {
+            targetY = min(max(0, fallback.y), maxY)
+        }
+        if abs(contentOffset.y - targetY) > 0.5 {
+            contentOffset.y = targetY
         }
     }
 }
