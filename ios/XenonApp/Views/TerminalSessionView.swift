@@ -159,101 +159,152 @@ struct TerminalSessionView: View {
         }
     }
 
+    @ViewBuilder
     private var quietTopBar: some View {
-        HStack(spacing: 10) {
-            if isPhone {
-                Button(action: onBack) {
-                    HStack(spacing: 3) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(workspace.name)
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-            }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 16) {
-                    ForEach(tabs) { tab in
-                        let isSelected = activeDocument == nil && activeTab?.tabID == tab.tabID
-                        Button {
-                            activeFilePath = nil
-                            selectedTab = TerminalSelection(workspaceID: workspace.id, tabID: tab.tabID)
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text(tab.displayTitle)
-                                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                                    .foregroundStyle(isSelected ? .primary : .secondary)
-                                    .lineLimit(1)
-                                ActivityDotView(dot: tab.dot)
-                            }
-                            .frame(height: 42)
-                            .overlay(alignment: .bottom) {
-                                Rectangle()
-                                    .fill(isSelected ? Color.accentColor : .clear)
-                                    .frame(height: 2)
-                            }
+        if isPhone {
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Button(action: onBack) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text(workspace.name)
+                                .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
                         }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button("Close Terminal", role: .destructive) {
-                                closeTab(tab.tabID)
-                            }
-                        }
-                    }
-
-                    ForEach(openFiles) { doc in
-                        let isSelected = activeFilePath == doc.path
-                        Button {
-                            activeFilePath = doc.path
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "doc.text")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-                                Text(doc.name)
-                                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                                    .foregroundStyle(isSelected ? .primary : .secondary)
-                                    .lineLimit(1)
-                                if doc.isDirty {
-                                    Circle()
-                                        .fill(Color.orange)
-                                        .frame(width: 6, height: 6)
-                                }
-                            }
-                            .frame(height: 42)
-                            .overlay(alignment: .bottom) {
-                                Rectangle()
-                                    .fill(isSelected ? Color.accentColor : .clear)
-                                    .frame(height: 2)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button("Close File", role: .destructive) {
-                                onCloseFile(doc)
-                            }
-                        }
-                    }
-
-                    Button {
-                        activeFilePath = nil
-                        createNewTerminal()
-                    } label: {
-                        Image(systemName: "terminal")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 28, height: 42)
+                        .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("New Terminal")
-                }
-            }
 
-            HStack(spacing: 4) {
+                    Spacer(minLength: 8)
+
+                    trailingActions
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 38)
+
+                tabStrip
+                    .frame(height: 36)
+            }
+            .background(Color(.systemBackground))
+            .overlay(alignment: .bottom) {
+                Divider()
+            }
+        } else {
+            HStack(spacing: 10) {
+                tabStrip
+                trailingActions
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .background(Color(.systemBackground))
+            .overlay(alignment: .bottom) {
+                Divider()
+            }
+        }
+    }
+
+    private var tabStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: isPhone ? 4 : 16) {
+                ForEach(tabs) { tab in
+                    let isSelected = activeDocument == nil && activeTab?.tabID == tab.tabID
+                    tabButton(isSelected: isSelected) {
+                        activeFilePath = nil
+                        selectedTab = TerminalSelection(workspaceID: workspace.id, tabID: tab.tabID)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(tab.displayTitle)
+                                .font(isPhone
+                                    ? .system(size: 12.5, weight: isSelected ? .semibold : .medium)
+                                    : .subheadline.weight(isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? .primary : .secondary)
+                                .lineLimit(1)
+                            ActivityDotView(dot: tab.dot)
+                        }
+                    }
+                    .contextMenu {
+                        Button("Close Terminal", role: .destructive) {
+                            closeTab(tab.tabID)
+                        }
+                    }
+                }
+
+                ForEach(openFiles) { doc in
+                    let isSelected = activeFilePath == doc.path
+                    tabButton(isSelected: isSelected) {
+                        activeFilePath = doc.path
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "doc.text")
+                                .font(.system(size: 11))
+                                .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                            Text(doc.name)
+                                .font(isPhone
+                                    ? .system(size: 12.5, weight: isSelected ? .semibold : .medium)
+                                    : .subheadline.weight(isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? .primary : .secondary)
+                                .lineLimit(1)
+                            if doc.isDirty {
+                                Circle()
+                                    .fill(Color.orange)
+                                    .frame(width: 6, height: 6)
+                            }
+                        }
+                    }
+                    .contextMenu {
+                        Button("Close File", role: .destructive) {
+                            onCloseFile(doc)
+                        }
+                    }
+                }
+
+                Button {
+                    activeFilePath = nil
+                    createNewTerminal()
+                } label: {
+                    Image(systemName: isPhone ? "plus" : "terminal")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: isPhone ? 28 : 42)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("New Terminal")
+            }
+            .padding(.horizontal, isPhone ? 10 : 0)
+        }
+    }
+
+    @ViewBuilder
+    private func tabButton<Label: View>(
+        isSelected: Bool,
+        action: @escaping () -> Void,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        Button(action: action) {
+            if isPhone {
+                label()
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(isSelected ? Color(.tertiarySystemFill) : .clear)
+                    )
+            } else {
+                label()
+                    .frame(height: 42)
+                    .overlay(alignment: .bottom) {
+                        Rectangle()
+                            .fill(isSelected ? Color.accentColor : .clear)
+                            .frame(height: 2)
+                    }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var trailingActions: some View {
+        HStack(spacing: 4) {
                 Button(action: onOpenFiles) {
                     Image(systemName: "folder")
                         .font(.system(size: 14, weight: .medium))
@@ -339,13 +390,6 @@ struct TerminalSessionView: View {
                         .frame(width: 32, height: 32)
                 }
             }
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 44)
-        .background(Color(.systemBackground))
-        .overlay(alignment: .bottom) {
-            Divider()
-        }
     }
 
     private var composerBar: some View {
