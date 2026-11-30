@@ -24,7 +24,7 @@ pub(crate) enum Opening {
     Launch(String),
     Default(PathBuf),
     Missing(PathBuf),
-    Search(String, u32),
+    Search(String, Option<u32>),
 }
 
 fn split_line(text: &str) -> (&str, Option<u32>) {
@@ -67,12 +67,24 @@ pub(crate) fn classify(text: &str, cwd: &Path) -> Link {
     Link::Path(path, line)
 }
 
+fn opens_external(path: &Path) -> bool {
+    if crate::editor::is_html(path) {
+        return true;
+    }
+    let (kind, uncertain) = gio::content_type_guess(Some(path), None::<&[u8]>);
+    !uncertain && !gio::content_type_is_a(&kind, "text/plain")
+}
+
 pub(crate) fn opening_for(path: PathBuf, line: Option<u32>) -> Opening {
     if !path.exists() {
         Opening::Missing(path)
     } else if path.is_dir() {
         Opening::Reveal(path)
-    } else if crate::image::is_image(&path) || crate::editor::check(&path).is_ok() {
+    } else if crate::image::is_image(&path) {
+        Opening::Editor(path, 1)
+    } else if line.is_none() && opens_external(&path) {
+        Opening::Default(path)
+    } else if crate::editor::check(&path).is_ok() {
         Opening::Editor(path, line.unwrap_or(1))
     } else {
         Opening::Default(path)
@@ -92,7 +104,7 @@ pub(crate) fn decide(text: &str, cwd: &Path, root: &Path) -> Opening {
             if in_root.exists() {
                 opening_for(in_root, line)
             } else {
-                Opening::Search(raw.to_string(), line.unwrap_or(1))
+                Opening::Search(raw.to_string(), line)
             }
         }
     }

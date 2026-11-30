@@ -111,10 +111,6 @@ impl Prose {
         }
         let dir = self.path.parent().unwrap_or(Path::new("."));
         let path = dir.join(target);
-        if path.is_file() {
-            app.open_editor(self.ws, &path);
-        } else {
-            app.toast(&format!("Not found: {}", path.display()));
-        }
+        app.run_opening(self.ws, crate::links::opening_for(path, None));
     }
 }

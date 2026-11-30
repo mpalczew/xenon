@@ -133,7 +133,7 @@ impl App {
         self.run_opening(ws, decide(text, &view.live_cwd(), &root));
     }
 
-    fn run_opening(self: &Rc<Self>, ws: WorkspaceId, opening: Opening) {
+    pub(crate) fn run_opening(self: &Rc<Self>, ws: WorkspaceId, opening: Opening) {
         match opening {
             Opening::Launch(url) => self.launch(&url),
             Opening::Missing(path) => self.toast(&format!("Not found: {}", path.display())),
@@ -144,7 +144,7 @@ impl App {
         }
     }
 
-    fn search_link(self: &Rc<Self>, ws: WorkspaceId, reference: String, line: u32) {
+    fn search_link(self: &Rc<Self>, ws: WorkspaceId, reference: String, line: Option<u32>) {
         let Some(root) = self.model.borrow().rec(ws).map(|r| r.root.clone()) else {
             return;
         };
@@ -179,7 +179,7 @@ impl App {
             let Some(app) = weak.upgrade() else { return };
             match found.as_slice() {
                 [] => app.toast(&format!("Not found: {reference}")),
-                [one] => app.run_opening(ws, opening_for(root.join(one), Some(line))),
+                [one] => app.run_opening(ws, opening_for(root.join(one), line)),
                 _ => app.open_finder_with(&reference),
             }
         });
