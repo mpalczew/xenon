@@ -252,7 +252,7 @@ public final class XenonSession {
             await transport.send(.click(col: cell.col, row: cell.row))
         case .altWheel(let wheel):
             await transport.send(.wheel(rows: wheel.rows, col: wheel.cell.col, row: wheel.cell.row))
-        case .openLink:
+        case .openLink, .openPath:
             break
         }
     }
@@ -348,6 +348,24 @@ public final class XenonSession {
     public func openDocument(workspaceID: WorkspaceID, path: String) -> WorkspaceDocument {
         let hostID = activeHost?.id ?? HostID()
         return WorkspaceDocument(hostID: hostID, workspaceID: workspaceID, path: path, session: self)
+    }
+
+    public func openExistingDocument(workspaceID: WorkspaceID, path: String) async -> WorkspaceDocument? {
+        guard let hostID = activeHost?.id else { return nil }
+        do {
+            let file = try await readFile(hostID: hostID, workspaceID: workspaceID, path: path)
+            return WorkspaceDocument(
+                hostID: hostID,
+                workspaceID: workspaceID,
+                path: path,
+                session: self,
+                initial: file
+            )
+        } catch .binaryFile {
+            return WorkspaceDocument(hostID: hostID, workspaceID: workspaceID, path: path, session: self)
+        } catch {
+            return nil
+        }
     }
 
     public func createFile(

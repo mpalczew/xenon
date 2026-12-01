@@ -499,6 +499,7 @@ struct RootShellView: View {
                         if railCollapsed { toggleRail() }
                     }
                 },
+                onOpenDocument: { doc in openExistingFileTab(doc) },
                 onCloseFile: { doc in requestCloseFileTab(doc) }
             )
         } else {
@@ -580,6 +581,15 @@ struct RootShellView: View {
             openDocuments[workspaceID] = docs
         }
         activeFilePathByWorkspace[workspaceID] = path
+    }
+
+    private func openExistingFileTab(_ doc: WorkspaceDocument) {
+        var docs = openDocuments[doc.workspaceID] ?? []
+        if !docs.contains(where: { $0.path == doc.path }) {
+            docs.append(doc)
+            openDocuments[doc.workspaceID] = docs
+        }
+        activeFilePathByWorkspace[doc.workspaceID] = doc.path
     }
 
     private func requestCloseFileTab(_ doc: WorkspaceDocument) {

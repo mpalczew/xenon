@@ -15,6 +15,7 @@ struct TerminalSessionView: View {
     let onToggleWorklist: () -> Void
     let onOpenTasks: () -> Void
     let onOpenFiles: () -> Void
+    let onOpenDocument: (WorkspaceDocument) -> Void
     let onCloseFile: (WorkspaceDocument) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -76,9 +77,16 @@ struct TerminalSessionView: View {
                         fontSize: CGFloat(session.preferences.fontSize),
                         jumpToLiveToken: jumpToLiveToken,
                         onEvent: { event in
-                            if case .openLink(let url) = event {
-                                openURL(url)
-                            } else {
+                            switch event {
+                            case .openLink(let url):
+                                if url.isFileURL {
+                                    Task { await openTappedPath(url.absoluteString, cwd: tab.cwd) }
+                                } else {
+                                    openURL(url)
+                                }
+                            case .openPath(let raw):
+                                Task { await openTappedPath(raw, cwd: tab.cwd) }
+                            default:
                                 Task { await session.handle(event) }
                             }
                         },
@@ -447,6 +455,30 @@ struct TerminalSessionView: View {
             }
         } catch {
             session.showToast("Couldn\u{2019}t upload image: \(error.localizedDescription)")
+        }
+    }
+
+    private func openTappedPath(_ raw: String, cwd: String) async {
+        let candidates = TerminalLink.workspaceCandidates(
+            raw: raw,
+            cwd: cwd,
+            workspaceRoot: workspace.rootPath
+        )
+        if candidates.isEmpty {
+            if raw.hasPrefix("/") || raw.hasPrefix("~/") || raw.hasPrefix("file://") {
+                session.showToast("File is outside this workspace.")
+            }
+            return
+        }
+        for path in candidates {
+            if openFiles.contains(where: { $0.path == path }) {
+                activeFilePath = path
+                return
+            }
+            if let doc = await session.openExistingDocument(workspaceID: workspace.id, path: path) {
+                onOpenDocument(doc)
+                return
+            }
         }
     }
 

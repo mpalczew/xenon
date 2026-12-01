@@ -604,6 +604,7 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
         guard let container else { return }
+        let hadSelection = container.textView.selectedRange.length > 0
         if inputMode == .direct {
             container.directInput.becomeFirstResponder()
         }
@@ -611,9 +612,21 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
         guard buf.hasFrame, lineHeight > 0, cellWidth > 0 else { return }
         let pt = gesture.location(in: container.textView)
         let lineIdx = scrollState.originLine + UInt64(max(0, Int(floor((pt.y - padY) / lineHeight))))
+        let col = Int(floor((pt.x - padX) / cellWidth))
+        if !hadSelection, !buf.isAltScreen, col >= 0, let row = buf[lineIdx] {
+            let lineText = row.spans.map(\.text).joined()
+            if let hit = TerminalLink.detect(in: lineText, column: col) {
+                switch hit {
+                case .url(let url):
+                    onEvent(.openLink(url))
+                case .path(let path):
+                    onEvent(.openPath(path))
+                }
+                return
+            }
+        }
         guard lineIdx >= buf.liveLine else { return }
         let row = Int(lineIdx - buf.liveLine)
-        let col = Int(floor((pt.x - padX) / cellWidth))
         guard row >= 0, row < buf.rowsCount, col >= 0, col < buf.cols else { return }
         onEvent(.click(CellPosition(col: UInt16(col), row: UInt16(row))))
     }
