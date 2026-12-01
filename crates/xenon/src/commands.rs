@@ -134,6 +134,10 @@ commands! {
         palette: false,
         ..Spec::run(|a| a.answer_folder_tasks(false))
     },
+    OpenInBrowser = "open-in-browser" => Spec {
+        label: "Open in Browser", keys: &["<Control><Alt>o"],
+        ..Spec::run(|a| a.open_in_browser())
+    },
     CloseTab = "close-tab" => Spec {
         label: "Close Tab", keys: &["<Control>w"],
         ..Spec::run(|a| a.close_active_tab())

@@ -18,6 +18,8 @@ mod list;
 mod switch;
 mod vim;
 
+pub(crate) use html::is_html;
+
 pub(crate) struct EditorView {
     pub root: gtk::Widget,
     pub view: sourceview::View,
