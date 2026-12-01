@@ -217,7 +217,7 @@ impl App {
     pub(crate) fn launch(&self, uri: &str) {
         let context = gtk::prelude::WidgetExt::display(&self.win).app_launch_context();
         if let Err(error) = gio::AppInfo::launch_default_for_uri(uri, Some(&context)) {
-            self.toast(&format!("Couldn\u{2019}t open that link: {error}"));
+            self.toast(&format!("Couldn\u{2019}t open that: {error}"));
         }
     }
 }
