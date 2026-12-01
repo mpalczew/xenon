@@ -75,7 +75,7 @@ public enum TerminalSurfaceEvent: Sendable {
     case click(CellPosition)
     case altWheel(AltWheelDelta)
     case openLink(URL)
-    case openPath(String)
+    case openPath(String, fallbackClick: CellPosition?)
 }
 
 public enum TerminalLink: Equatable, Sendable {
@@ -87,20 +87,10 @@ public enum TerminalLink: Equatable, Sendable {
         pattern: #"(?:(?:\.{0,2}/)?[\w.\-+@~]+(?:/[\w.\-+@~]+)+|[\w\-+@][\w.\-+@]*\.[A-Za-z][A-Za-z0-9]{0,7})(?<!\.)(?::\d+){0,2}"#
     )
 
-    public static func detect(in line: String, column: Int) -> TerminalLink? {
-        guard column >= 0, !line.isEmpty else { return nil }
+    public static func detect(in line: String, utf16Offset: Int) -> TerminalLink? {
         let ns = line as NSString
+        guard utf16Offset >= 0, utf16Offset < ns.length else { return nil }
         let full = NSRange(location: 0, length: ns.length)
-
-        // Map character column to UTF-16 offset.
-        var utf16Offset = 0
-        var charIdx = 0
-        for ch in line {
-            if charIdx == column { break }
-            utf16Offset += ch.utf16.count
-            charIdx += 1
-        }
-        guard charIdx == column, utf16Offset < ns.length else { return nil }
 
         for match in urlRegex.matches(in: line, range: full) {
             if NSLocationInRange(utf16Offset, match.range) {
@@ -142,11 +132,6 @@ public enum TerminalLink: Equatable, Sendable {
             return rel.isEmpty ? nil : rel
         }
 
-        if cleaned.hasPrefix("file://") {
-            let noFrag = cleaned.split(separator: "#", maxSplits: 1).first.map(String.init) ?? cleaned
-            guard let path = URL(string: noFrag)?.path, let rel = relative(from: path) else { return [] }
-            return [rel]
-        }
         if cleaned.hasPrefix("~/") {
             return []
         }

@@ -604,31 +604,51 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
         guard let container else { return }
-        let hadSelection = container.textView.selectedRange.length > 0
+        let tv = container.textView
+        let hadSelection = tv.selectedRange.length > 0
         if inputMode == .direct {
             container.directInput.becomeFirstResponder()
         }
         let buf = currentSnapshot.buffer
         guard buf.hasFrame, lineHeight > 0, cellWidth > 0 else { return }
-        let pt = gesture.location(in: container.textView)
+        let pt = gesture.location(in: tv)
         let lineIdx = scrollState.originLine + UInt64(max(0, Int(floor((pt.y - padY) / lineHeight))))
         let col = Int(floor((pt.x - padX) / cellWidth))
-        if !hadSelection, !buf.isAltScreen, col >= 0, let row = buf[lineIdx] {
-            let lineText = row.spans.map(\.text).joined()
-            if let hit = TerminalLink.detect(in: lineText, column: col) {
-                switch hit {
-                case .url(let url):
-                    onEvent(.openLink(url))
-                case .path(let path):
-                    onEvent(.openPath(path))
-                }
-                return
-            }
+        let cell: CellPosition? = if lineIdx >= buf.liveLine {
+            {
+                let row = Int(lineIdx - buf.liveLine)
+                return (row >= 0 && row < buf.rowsCount && col >= 0 && col < buf.cols)
+                    ? CellPosition(col: UInt16(col), row: UInt16(row))
+                    : nil
+            }()
+        } else {
+            nil
         }
-        guard lineIdx >= buf.liveLine else { return }
-        let row = Int(lineIdx - buf.liveLine)
-        guard row >= 0, row < buf.rowsCount, col >= 0, col < buf.cols else { return }
-        onEvent(.click(CellPosition(col: UInt16(col), row: UInt16(row))))
+
+        if !hadSelection, !buf.isAltScreen,
+           let hit = detectLink(in: tv, at: pt)
+        {
+            switch hit {
+            case .url(let url):
+                onEvent(.openLink(url))
+            case .path(let path):
+                onEvent(.openPath(path, fallbackClick: cell))
+            }
+            return
+        }
+        if let cell {
+            onEvent(.click(cell))
+        }
+    }
+
+    private func detectLink(in tv: UITextView, at pt: CGPoint) -> TerminalLink? {
+        guard let pos = tv.closestPosition(to: pt) else { return nil }
+        let ns = (tv.text ?? "") as NSString
+        let offset = tv.offset(from: tv.beginningOfDocument, to: pos)
+        guard offset >= 0, offset < ns.length else { return nil }
+        let lineRange = ns.lineRange(for: NSRange(location: offset, length: 0))
+        let lineText = ns.substring(with: lineRange)
+        return TerminalLink.detect(in: lineText, utf16Offset: offset - lineRange.location)
     }
 
     @objc private func handleAltPan(_ gesture: UIPanGestureRecognizer) {

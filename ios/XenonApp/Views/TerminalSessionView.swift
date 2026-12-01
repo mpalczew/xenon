@@ -79,13 +79,9 @@ struct TerminalSessionView: View {
                         onEvent: { event in
                             switch event {
                             case .openLink(let url):
-                                if url.isFileURL {
-                                    Task { await openTappedPath(url.absoluteString, cwd: tab.cwd) }
-                                } else {
-                                    openURL(url)
-                                }
-                            case .openPath(let raw):
-                                Task { await openTappedPath(raw, cwd: tab.cwd) }
+                                openURL(url)
+                            case .openPath(let raw, let fallbackClick):
+                                Task { await openTappedPath(raw, cwd: tab.cwd, fallbackClick: fallbackClick) }
                             default:
                                 Task { await session.handle(event) }
                             }
@@ -458,15 +454,17 @@ struct TerminalSessionView: View {
         }
     }
 
-    private func openTappedPath(_ raw: String, cwd: String) async {
+    private func openTappedPath(_ raw: String, cwd: String, fallbackClick: CellPosition?) async {
         let candidates = TerminalLink.workspaceCandidates(
             raw: raw,
             cwd: cwd,
             workspaceRoot: workspace.rootPath
         )
         if candidates.isEmpty {
-            if raw.hasPrefix("/") || raw.hasPrefix("~/") || raw.hasPrefix("file://") {
+            if raw.hasPrefix("/") || raw.hasPrefix("~/") || raw.hasPrefix("../") {
                 session.showToast("File is outside this workspace.")
+            } else if let fallbackClick {
+                await session.handle(.click(fallbackClick))
             }
             return
         }
@@ -479,6 +477,9 @@ struct TerminalSessionView: View {
                 onOpenDocument(doc)
                 return
             }
+        }
+        if let fallbackClick {
+            await session.handle(.click(fallbackClick))
         }
     }
 
