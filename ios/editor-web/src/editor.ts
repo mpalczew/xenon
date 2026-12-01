@@ -379,25 +379,17 @@ window.__xenon = {
   },
 
   vimKey(key: string) {
-    if (key === "\t") {
-      if (currentConfig.vimMode) {
-        const cm = getCM(view);
-        if (cm?.state?.vim?.insertMode) {
-          view.dispatch(view.state.replaceSelection("\t"));
-          return;
-        }
-      } else {
+    if (!currentConfig.vimMode) return;
+    const cm = getCM(view);
+    if (!cm) return;
+    if (key === "\t" && cm.state?.vim?.insertMode) {
+      if (currentConfig.isEditable) {
         view.dispatch(view.state.replaceSelection("\t"));
-        return;
       }
+      return;
     }
-    if (currentConfig.vimMode) {
-      const cm = getCM(view);
-      if (cm) {
-        view.focus();
-        Vim.handleKey(cm, key, "user");
-      }
-    }
+    view.focus();
+    Vim.handleKey(cm, key, "user");
   },
 };
 

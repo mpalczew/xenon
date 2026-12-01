@@ -257,6 +257,8 @@ struct FileTabView: View {
                                 await document.reloadDiscardingChanges()
                                 onClose()
                             }
+                        } else if document.isDirty {
+                            session.showToast("Unsaved changes (use :q! to discard or :wq to save).")
                         } else {
                             onClose()
                         }

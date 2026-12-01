@@ -88,9 +88,7 @@ struct CodeEditorView: UIViewRepresentable {
     static func dismantleUIView(_ webView: EditorWebView, coordinator: Coordinator) {
         webView.scriptHandler.target = nil
         webView.navigationDelegate = nil
-        webView.onSave = nil
         webView.onEscape = nil
-        webView.onTab = nil
         coordinator.webView = nil
         if warmPool.isEmpty {
             warmPool.append(webView)
@@ -98,14 +96,8 @@ struct CodeEditorView: UIViewRepresentable {
     }
 
     private func wireCallbacks(on webView: EditorWebView, coordinator: Coordinator) {
-        webView.onSave = { [weak coordinator] in
-            coordinator?.parent.onSave()
-        }
         webView.onEscape = { [weak coordinator] in
             coordinator?.sendAction(.escape)
-        }
-        webView.onTab = { [weak coordinator] in
-            coordinator?.sendAction(.vimKey("\t"))
         }
     }
 
@@ -278,9 +270,7 @@ final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
 final class EditorWebView: WKWebView {
     let scriptHandler: WeakScriptHandler
     var isReady: Bool = false
-    var onSave: (() -> Void)?
     var onEscape: (() -> Void)?
-    var onTab: (() -> Void)?
 
     private init(configuration: WKWebViewConfiguration, scriptHandler: WeakScriptHandler) {
         self.scriptHandler = scriptHandler
@@ -309,30 +299,14 @@ final class EditorWebView: WKWebView {
 
     override var keyCommands: [UIKeyCommand]? {
         var cmds = super.keyCommands ?? []
-        let save = UIKeyCommand(input: "s", modifierFlags: .command, action: #selector(handleSave))
-        save.discoverabilityTitle = "Save"
-        cmds.append(save)
-
         let esc = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(handleEscape))
         esc.wantsPriorityOverSystemBehavior = true
         cmds.append(esc)
-
-        let tab = UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(handleTab))
-        tab.wantsPriorityOverSystemBehavior = true
-        cmds.append(tab)
         return cmds
-    }
-
-    @objc private func handleSave() {
-        onSave?()
     }
 
     @objc private func handleEscape() {
         onEscape?()
-    }
-
-    @objc private func handleTab() {
-        onTab?()
     }
 }
 
