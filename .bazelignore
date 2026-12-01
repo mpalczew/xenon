@@ -3,3 +3,4 @@ target
 .worktrees
 .cache
 .git
+ios/editor-web

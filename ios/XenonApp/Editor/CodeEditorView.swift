@@ -1,107 +1,321 @@
 import QuickLook
 import SwiftUI
 import UIKit
+import WebKit
+
+struct EditorConfig: Equatable, Sendable {
+    var path: String
+    var isEditable: Bool
+    var fontSize: CGFloat
+    var wrapLines: Bool
+    var vimMode: Bool
+    var proseMode: Bool
+    var isDark: Bool
+
+    var jsPayload: [String: Any] {
+        [
+            "path": path,
+            "isEditable": isEditable,
+            "fontSize": Double(fontSize),
+            "wrapLines": wrapLines,
+            "vimMode": vimMode,
+            "proseMode": proseMode,
+            "isDark": isDark,
+        ]
+    }
+}
+
+struct EditorTrigger: Equatable, Sendable {
+    enum Action: Equatable, Sendable {
+        case find
+        case escape
+        case vimKey(String)
+    }
+
+    private(set) var sequence: Int = 0
+    private(set) var action: Action = .find
+
+    mutating func fire(_ action: Action) {
+        self.action = action
+        sequence &+= 1
+    }
+}
 
 struct CodeEditorView: UIViewRepresentable {
     @Binding var text: String
+    let documentID: String
     let loadGeneration: Int
-    let isEditable: Bool
-    let fontSize: CGFloat
-    let wrapLines: Bool
-    let findTrigger: Int
+    let config: EditorConfig
+    let trigger: EditorTrigger
     let onSave: () -> Void
+    let onClose: (_ force: Bool) -> Void
+    let onSaveAndClose: () -> Void
+    let onOpenURL: (URL) -> Void
+
+    @MainActor
+    private static var warmPool: [EditorWebView] = []
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
     }
 
-    func makeUIView(context: Context) -> EditorTextView {
-        let tv = EditorTextView(usingTextLayoutManager: true)
-        tv.delegate = context.coordinator
-        tv.backgroundColor = .systemBackground
-        tv.textColor = .label
-        tv.font = .monospacedSystemFont(ofSize: fontSize, weight: .regular)
-        tv.autocorrectionType = .no
-        tv.autocapitalizationType = .none
-        tv.spellCheckingType = .no
-        tv.smartQuotesType = .no
-        tv.smartDashesType = .no
-        tv.smartInsertDeleteType = .no
-        tv.isFindInteractionEnabled = true
-        tv.alwaysBounceVertical = true
-        tv.keyboardDismissMode = .interactive
-        tv.textContainerInset = UIEdgeInsets(top: 12, left: 10, bottom: 24, right: 12)
-        tv.onSave = onSave
-        applyWrap(wrapLines, to: tv)
-        tv.text = text
-        tv.undoManager?.removeAllActions()
-        context.coordinator.lastGeneration = loadGeneration
-        context.coordinator.lastFindTrigger = findTrigger
-        return tv
+    func makeUIView(context: Context) -> EditorWebView {
+        let webView: EditorWebView
+        if let reused = Self.warmPool.popLast() {
+            webView = reused
+        } else {
+            webView = EditorWebView.makeConfigured()
+        }
+        webView.scriptHandler.target = context.coordinator
+        webView.navigationDelegate = context.coordinator
+        wireCallbacks(on: webView, coordinator: context.coordinator)
+        context.coordinator.webView = webView
+        context.coordinator.lastTriggerSeq = trigger.sequence
+        if webView.isReady {
+            context.coordinator.sync(webView)
+        }
+        return webView
     }
 
-    func updateUIView(_ tv: EditorTextView, context: Context) {
+    func updateUIView(_ webView: EditorWebView, context: Context) {
         context.coordinator.parent = self
-        tv.onSave = onSave
-        tv.isEditable = isEditable
-
-        let expectedFont = UIFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
-        if tv.font != expectedFont {
-            tv.font = expectedFont
-        }
-        applyWrap(wrapLines, to: tv)
-
-        if context.coordinator.lastGeneration != loadGeneration {
-            context.coordinator.isProgrammatic = true
-            tv.text = text
-            tv.undoManager?.removeAllActions()
-            context.coordinator.isProgrammatic = false
-            context.coordinator.lastGeneration = loadGeneration
-        }
-
-        if context.coordinator.lastFindTrigger != findTrigger {
-            context.coordinator.lastFindTrigger = findTrigger
-            tv.findInteraction?.presentFindNavigator(showingReplace: false)
+        wireCallbacks(on: webView, coordinator: context.coordinator)
+        if webView.isReady {
+            context.coordinator.sync(webView)
         }
     }
 
-    private func applyWrap(_ wrap: Bool, to tv: UITextView) {
-        if tv.textContainer.widthTracksTextView != wrap {
-            tv.textContainer.widthTracksTextView = wrap
-            tv.textContainer.size = CGSize(
-                width: wrap ? tv.bounds.width : CGFloat.greatestFiniteMagnitude,
-                height: CGFloat.greatestFiniteMagnitude
-            )
-            tv.isScrollEnabled = true
+    static func dismantleUIView(_ webView: EditorWebView, coordinator: Coordinator) {
+        webView.scriptHandler.target = nil
+        webView.navigationDelegate = nil
+        webView.onSave = nil
+        webView.onEscape = nil
+        webView.onTab = nil
+        coordinator.webView = nil
+        if warmPool.isEmpty {
+            warmPool.append(webView)
+        }
+    }
+
+    private func wireCallbacks(on webView: EditorWebView, coordinator: Coordinator) {
+        webView.onSave = { [weak coordinator] in
+            coordinator?.parent.onSave()
+        }
+        webView.onEscape = { [weak coordinator] in
+            coordinator?.sendAction(.escape)
+        }
+        webView.onTab = { [weak coordinator] in
+            coordinator?.sendAction(.vimKey("\t"))
         }
     }
 
     @MainActor
-    final class Coordinator: NSObject, UITextViewDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        private struct BufferKey: Equatable {
+            let documentID: String
+            let generation: Int
+        }
+
         var parent: CodeEditorView
-        var lastGeneration: Int = -1
-        var lastFindTrigger: Int = 0
-        var isProgrammatic = false
+        weak var webView: EditorWebView?
+        var lastTriggerSeq: Int = 0
+        private var loadedBuffer: BufferKey?
+        private var appliedConfig: EditorConfig?
 
         init(parent: CodeEditorView) {
             self.parent = parent
         }
 
-        func textViewDidChange(_ textView: UITextView) {
-            guard !isProgrammatic else { return }
-            parent.text = textView.text ?? ""
+        func sync(_ webView: EditorWebView) {
+            let key = BufferKey(documentID: parent.documentID, generation: parent.loadGeneration)
+            if loadedBuffer != key {
+                loadedBuffer = key
+                appliedConfig = parent.config
+                eval(
+                    webView,
+                    "window.__xenon.open(docID, generation, text, config)",
+                    args: [
+                        "docID": parent.documentID,
+                        "generation": parent.loadGeneration,
+                        "text": parent.text,
+                        "config": parent.config.jsPayload,
+                    ]
+                )
+            } else if appliedConfig != parent.config {
+                appliedConfig = parent.config
+                eval(webView, "window.__xenon.configure(config)", args: ["config": parent.config.jsPayload])
+            }
+
+            if lastTriggerSeq != parent.trigger.sequence {
+                lastTriggerSeq = parent.trigger.sequence
+                sendAction(parent.trigger.action)
+            }
+        }
+
+        func sendAction(_ action: EditorTrigger.Action) {
+            guard let webView, webView.isReady else { return }
+            switch action {
+            case .find:
+                eval(webView, "window.__xenon.find()")
+            case .escape:
+                eval(webView, "window.__xenon.escape()")
+            case .vimKey(let key):
+                eval(webView, "window.__xenon.vimKey(key)", args: ["key": key])
+            }
+        }
+
+        private func eval(_ webView: EditorWebView, _ js: String, args: [String: Any] = [:]) {
+            webView.callAsyncJavaScript(js, arguments: args, in: nil, in: .page, completionHandler: nil)
+        }
+
+        func didReceive(_ message: WKScriptMessage) {
+            guard let body = message.body as? [String: Any],
+                  let type = body["type"] as? String
+            else { return }
+
+            switch type {
+            case "ready":
+                guard let webView else { return }
+                webView.isReady = true
+                loadedBuffer = nil
+                appliedConfig = nil
+                sync(webView)
+
+            case "change":
+                guard let docID = body["docID"] as? String,
+                      let generation = body["generation"] as? Int,
+                      let text = body["text"] as? String,
+                      docID == parent.documentID,
+                      generation == parent.loadGeneration
+                else { return }
+                if parent.text != text {
+                    parent.text = text
+                }
+
+            case "save":
+                guard let docID = body["docID"] as? String,
+                      let generation = body["generation"] as? Int,
+                      let text = body["text"] as? String,
+                      docID == parent.documentID,
+                      generation == parent.loadGeneration
+                else { return }
+                if parent.text != text {
+                    parent.text = text
+                }
+                parent.onSave()
+
+            case "close":
+                guard let docID = body["docID"] as? String,
+                      docID == parent.documentID
+                else { return }
+                let force = (body["force"] as? Bool) ?? false
+                parent.onClose(force)
+
+            case "saveAndClose":
+                guard let docID = body["docID"] as? String,
+                      let generation = body["generation"] as? Int,
+                      let text = body["text"] as? String,
+                      docID == parent.documentID,
+                      generation == parent.loadGeneration
+                else { return }
+                if parent.text != text {
+                    parent.text = text
+                }
+                parent.onSaveAndClose()
+
+            case "openURL":
+                if let raw = body["url"] as? String,
+                   let url = URL(string: raw),
+                   let scheme = url.scheme?.lowercased(),
+                   scheme == "http" || scheme == "https"
+                {
+                    parent.onOpenURL(url)
+                }
+
+            default:
+                break
+            }
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
+        ) {
+            if let url = navigationAction.request.url, url.isFileURL {
+                decisionHandler(.allow)
+                return
+            }
+            if let url = navigationAction.request.url,
+               let scheme = url.scheme?.lowercased(),
+               scheme == "http" || scheme == "https"
+            {
+                parent.onOpenURL(url)
+            }
+            decisionHandler(.cancel)
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            guard let editorView = webView as? EditorWebView else { return }
+            editorView.isReady = false
+            loadedBuffer = nil
+            appliedConfig = nil
+            editorView.reload()
         }
     }
 }
 
-final class EditorTextView: UITextView {
+@MainActor
+final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
+    weak var target: CodeEditorView.Coordinator?
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.didReceive(message)
+    }
+}
+
+@MainActor
+final class EditorWebView: WKWebView {
+    let scriptHandler: WeakScriptHandler
+    var isReady: Bool = false
     var onSave: (() -> Void)?
+    var onEscape: (() -> Void)?
+    var onTab: (() -> Void)?
+
+    private init(configuration: WKWebViewConfiguration, scriptHandler: WeakScriptHandler) {
+        self.scriptHandler = scriptHandler
+        super.init(frame: .zero, configuration: configuration)
+        isOpaque = false
+        backgroundColor = .clear
+        scrollView.isScrollEnabled = false
+        scrollView.bounces = false
+        scrollView.contentInsetAdjustmentBehavior = .never
+        if let url = Bundle.main.url(forResource: "editor", withExtension: "html") {
+            loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    static func makeConfigured() -> EditorWebView {
+        let handler = WeakScriptHandler()
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+        config.userContentController.add(handler, name: "editor")
+        return EditorWebView(configuration: config, scriptHandler: handler)
+    }
 
     override var keyCommands: [UIKeyCommand]? {
         var cmds = super.keyCommands ?? []
         let save = UIKeyCommand(input: "s", modifierFlags: .command, action: #selector(handleSave))
         save.discoverabilityTitle = "Save"
         cmds.append(save)
+
+        let esc = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(handleEscape))
+        esc.wantsPriorityOverSystemBehavior = true
+        cmds.append(esc)
 
         let tab = UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(handleTab))
         tab.wantsPriorityOverSystemBehavior = true
@@ -113,8 +327,12 @@ final class EditorTextView: UITextView {
         onSave?()
     }
 
+    @objc private func handleEscape() {
+        onEscape?()
+    }
+
     @objc private func handleTab() {
-        insertText("\t")
+        onTab?()
     }
 }
 

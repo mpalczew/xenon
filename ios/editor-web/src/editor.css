@@ -1,0 +1,137 @@
+:root {
+  --editor-font-size: 14px;
+  --editor-bg: #ffffff;
+  --editor-fg: #1c1c1e;
+  --editor-panel-bg: #f2f2f7;
+  --editor-border: rgba(60, 60, 67, 0.18);
+  --pm-cursor-color: #1c1c1e;
+  --pm-header-mark-color: rgba(60, 60, 67, 0.45);
+  --pm-link-color: #007aff;
+  --pm-muted-color: rgba(60, 60, 67, 0.6);
+  --pm-code-background-color: rgba(118, 118, 128, 0.12);
+  --pm-code-btn-background-color: rgba(118, 118, 128, 0.16);
+  --pm-code-btn-hover-background-color: rgba(118, 118, 128, 0.26);
+  --pm-blockquote-vertical-line-background-color: rgba(60, 60, 67, 0.25);
+  --pm-code-font: ui-monospace, "SF Mono", Menlo, monospace;
+  --pm-syntax-keyword: #9b2393;
+  --pm-syntax-atom: #1c00cf;
+  --pm-syntax-literal: #1c00cf;
+  --pm-syntax-string: #c41a16;
+  --pm-syntax-regexp: #811f3f;
+  --pm-syntax-comment: #5d6c79;
+  --pm-syntax-class-name: #1c464a;
+  --pm-syntax-type-namespace: #3f6e74;
+  --pm-syntax-definition-variable: #326d74;
+  --pm-syntax-definition-property: #326d74;
+  --pm-syntax-local-variable: #26474b;
+  --pm-syntax-special-variable-macro: #643820;
+  --pm-syntax-link: #007aff;
+  --pm-syntax-invalid: #ff3b30;
+}
+
+:root[data-theme="dark"] {
+  --editor-bg: #000000;
+  --editor-fg: #f2f2f7;
+  --editor-panel-bg: #1c1c1e;
+  --editor-border: rgba(235, 235, 245, 0.18);
+  --pm-cursor-color: #f2f2f7;
+  --pm-header-mark-color: rgba(235, 235, 245, 0.45);
+  --pm-link-color: #0a84ff;
+  --pm-muted-color: rgba(235, 235, 245, 0.6);
+  --pm-code-background-color: rgba(118, 118, 128, 0.24);
+  --pm-code-btn-background-color: rgba(118, 118, 128, 0.3);
+  --pm-code-btn-hover-background-color: rgba(118, 118, 128, 0.44);
+  --pm-blockquote-vertical-line-background-color: rgba(235, 235, 245, 0.28);
+  --pm-syntax-keyword: #fc5fa3;
+  --pm-syntax-atom: #d0bf69;
+  --pm-syntax-literal: #d0bf69;
+  --pm-syntax-string: #fc6a5d;
+  --pm-syntax-regexp: #fc6a5d;
+  --pm-syntax-comment: #6c7986;
+  --pm-syntax-class-name: #5dd8ff;
+  --pm-syntax-type-namespace: #9ef1dd;
+  --pm-syntax-definition-variable: #67b7a4;
+  --pm-syntax-definition-property: #67b7a4;
+  --pm-syntax-local-variable: #a167e6;
+  --pm-syntax-special-variable-macro: #fd8f3f;
+  --pm-syntax-link: #0a84ff;
+  --pm-syntax-invalid: #ff453a;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#editor {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--editor-bg);
+  color: var(--editor-fg);
+}
+
+.cm-editor {
+  height: 100%;
+  font-size: var(--editor-font-size);
+  background: var(--editor-bg);
+  color: var(--editor-fg);
+}
+
+.cm-editor.cm-focused {
+  outline: none;
+}
+
+.cm-scroller {
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  line-height: 1.5;
+}
+
+.cm-content {
+  padding: 12px 10px 40vh 10px;
+  caret-color: var(--pm-cursor-color);
+}
+
+.cm-prose .cm-scroller {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  line-height: 1.65;
+}
+
+.cm-prose .cm-content {
+  max-width: 68ch;
+  margin: 0 auto;
+  padding: 16px 20px 40vh 20px;
+}
+
+.cm-panels {
+  background: var(--editor-panel-bg);
+  color: var(--editor-fg);
+  border-color: var(--editor-border);
+}
+
+.cm-panels-bottom {
+  border-top: 1px solid var(--editor-border);
+}
+
+.cm-vim-panel {
+  padding: 4px 10px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+}
+
+.cm-vim-panel input {
+  color: var(--editor-fg);
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.cm-fat-cursor {
+  background: rgba(10, 132, 255, 0.55) !important;
+  color: inherit !important;
+}

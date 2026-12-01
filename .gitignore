@@ -4,3 +4,4 @@
 /.cache/
 /bazel-*
 /xcode.bazelrc
+/ios/editor-web/node_modules

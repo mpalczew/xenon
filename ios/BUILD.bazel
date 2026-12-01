@@ -48,7 +48,9 @@ xenon_ios_app(
         "//build_defs:AppDefaults.plist",
     ],
     entitlements = "XenonApp/Xenon.entitlements",
-    resources = glob(["XenonApp/Assets.xcassets/**"]),
+    resources = glob(["XenonApp/Assets.xcassets/**"]) + [
+        "XenonApp/Editor/dist/editor.html",
+    ],
     provisioning_profile = "@ios_profiles//:xenon.mobileprovision",
     deps = [":XenonAppCode"],
 )

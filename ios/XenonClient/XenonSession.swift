@@ -289,6 +289,11 @@ public final class XenonSession {
         store.savePreferences(preferences)
     }
 
+    public func setVimMode(_ enabled: Bool) {
+        preferences.vimMode = enabled
+        store.savePreferences(preferences)
+    }
+
     public func runTask(workspaceID: WorkspaceID, label: String) async {
         await transport.send(.runTask(workspaceID: workspaceID, label: label))
     }

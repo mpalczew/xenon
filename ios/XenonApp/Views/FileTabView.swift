@@ -1,3 +1,4 @@
+import GameController
 import SwiftUI
 import XenonClient
 
@@ -6,9 +7,29 @@ struct FileTabView: View {
     let session: XenonSession
     let onClose: () -> Void
 
-    @State private var showMarkdownPreview = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openURL) private var openURL
+
+    @State private var showRawMarkdown = false
     @State private var wrapLines = true
-    @State private var findTrigger = 0
+    @State private var editorTrigger = EditorTrigger()
+    @State private var hasHardwareKeyboard = GCKeyboard.coalesced != nil
+
+    private var vimMode: Bool {
+        session.preferences.vimMode ?? hasHardwareKeyboard
+    }
+
+    private var proseMode: Bool {
+        document.isMarkdown && !showRawMarkdown
+    }
+
+    private var editorIsDark: Bool {
+        switch session.preferences.appearance {
+        case .dark: true
+        case .light: false
+        case .system, .host: colorScheme == .dark
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -51,30 +72,48 @@ struct FileTabView: View {
             if case .loaded = document.state {
                 if document.isMarkdown {
                     Button {
-                        showMarkdownPreview.toggle()
+                        showRawMarkdown.toggle()
                     } label: {
-                        Image(systemName: showMarkdownPreview ? "pencil" : "eye")
+                        Image(systemName: showRawMarkdown ? "doc.richtext" : "chevron.left.forwardslash.chevron.right")
                             .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(showMarkdownPreview ? Color.accentColor : .secondary)
+                            .foregroundStyle(showRawMarkdown ? .secondary : Color.accentColor)
                             .frame(width: 28, height: 28)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(showMarkdownPreview ? "Edit Markdown" : "Preview Markdown")
+                    .accessibilityLabel(showRawMarkdown ? "Prose Mode" : "Raw Markdown")
                 }
 
-                if !showMarkdownPreview {
+                if !document.isReadOnly {
                     Button {
-                        findTrigger += 1
+                        session.setVimMode(!vimMode)
                     } label: {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 28, height: 28)
+                        Text("VIM")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(
+                                vimMode ? Color.accentColor.opacity(0.18) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            )
+                            .foregroundStyle(vimMode ? Color.accentColor : .secondary)
                     }
                     .buttonStyle(.plain)
-                    .keyboardShortcut("f", modifiers: .command)
-                    .accessibilityLabel("Find")
+                    .accessibilityLabel(vimMode ? "Disable Vim Mode" : "Enable Vim Mode")
+                }
 
+                Button {
+                    editorTrigger.fire(.find)
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("f", modifiers: .command)
+                .accessibilityLabel("Find")
+
+                if !proseMode {
                     Button {
                         wrapLines.toggle()
                     } label: {
@@ -196,43 +235,88 @@ struct FileTabView: View {
             QuickLookPreviewView(url: url)
                 .ignoresSafeArea(.container, edges: .bottom)
         case .loaded:
-            if document.isMarkdown && showMarkdownPreview {
-                ScrollView {
-                    Text(renderedMarkdown(document.text))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                        .padding(16)
-                }
-            } else {
+            VStack(spacing: 0) {
                 CodeEditorView(
                     text: $document.text,
+                    documentID: document.id,
                     loadGeneration: document.loadGeneration,
-                    isEditable: !document.isReadOnly,
-                    fontSize: CGFloat(session.preferences.fontSize),
-                    wrapLines: wrapLines,
-                    findTrigger: findTrigger,
-                    onSave: { Task { await performSave(force: false) } }
+                    config: EditorConfig(
+                        path: document.path,
+                        isEditable: !document.isReadOnly,
+                        fontSize: CGFloat(session.preferences.fontSize),
+                        wrapLines: wrapLines || proseMode,
+                        vimMode: vimMode,
+                        proseMode: proseMode,
+                        isDark: editorIsDark
+                    ),
+                    trigger: editorTrigger,
+                    onSave: { Task { await performSave(force: false) } },
+                    onClose: { force in
+                        if force {
+                            Task {
+                                await document.reloadDiscardingChanges()
+                                onClose()
+                            }
+                        } else {
+                            onClose()
+                        }
+                    },
+                    onSaveAndClose: {
+                        Task {
+                            if await performSave(force: false) {
+                                onClose()
+                            }
+                        }
+                    },
+                    onOpenURL: { openURL($0) }
                 )
+
+                if !document.isReadOnly && vimMode && !hasHardwareKeyboard {
+                    vimQuickBar
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in
+                hasHardwareKeyboard = GCKeyboard.coalesced != nil
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in
+                hasHardwareKeyboard = GCKeyboard.coalesced != nil
             }
         }
     }
 
-    private func renderedMarkdown(_ source: String) -> AttributedString {
-        (try? AttributedString(
-            markdown: source,
-            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        )) ?? AttributedString(source)
+    private var vimQuickBar: some View {
+        HStack(spacing: 8) {
+            vimKeyButton("Esc") { editorTrigger.fire(.escape) }
+            vimKeyButton("Tab") { editorTrigger.fire(.vimKey("\t")) }
+            vimKeyButton(":") { editorTrigger.fire(.vimKey(":")) }
+            vimKeyButton("/") { editorTrigger.fire(.vimKey("/")) }
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 
-    private func performSave(force: Bool) async {
+    private func vimKeyButton(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(label, action: action)
+            .font(.caption.monospaced().weight(.medium))
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+    }
+
+    @discardableResult
+    private func performSave(force: Bool) async -> Bool {
         let result = force ? await document.overwriteDisk() : await document.save()
         switch result {
         case .saved:
             session.showToast("Saved \(document.name)")
+            return true
         case .conflict:
-            break
+            return false
         case .failed(let msg):
             session.showToast("Couldn’t save: \(msg)")
+            return false
         }
     }
 }
