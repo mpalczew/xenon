@@ -23,6 +23,10 @@ public final class WorkspaceDocument: Identifiable {
     public let path: String
     public var name: String { loaded?.name ?? (path as NSString).lastPathComponent }
     public var isMarkdown: Bool { loaded?.isMarkdown ?? FileEntry.isMarkdownName(path) }
+    public var isHTML: Bool {
+        let lower = path.lowercased()
+        return lower.hasSuffix(".html") || lower.hasSuffix(".htm")
+    }
 
     public private(set) var state: LoadState = .idle
     public private(set) var loaded: WorkspaceFile?

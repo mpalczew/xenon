@@ -131,6 +131,12 @@ impl EditorView {
     }
 
     pub(crate) fn focus(&self) {
+        if let Some(html) = &self.html
+            && html.showing()
+        {
+            html.focus();
+            return;
+        }
         match self.list.get() {
             Some(list) if self.list_showing() => list.focus(),
             _ => {

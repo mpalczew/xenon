@@ -68,9 +68,6 @@ pub(crate) fn classify(text: &str, cwd: &Path) -> Link {
 }
 
 fn opens_external(path: &Path) -> bool {
-    if crate::editor::is_html(path) {
-        return true;
-    }
     let (kind, uncertain) = gio::content_type_guess(Some(path), None::<&[u8]>);
     !uncertain && !gio::content_type_is_a(&kind, "text/plain")
 }

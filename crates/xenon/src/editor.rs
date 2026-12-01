@@ -13,6 +13,7 @@ use crate::commands::Cmd;
 use crate::prose::{self, Prose};
 use crate::worklist::WorklistList;
 
+mod html;
 mod list;
 mod switch;
 mod vim;
@@ -36,6 +37,7 @@ pub(crate) struct EditorView {
     syncing: Cell<bool>,
     list: OnceCell<Rc<WorklistList>>,
     stack: Option<gtk::Stack>,
+    html: Option<html::HtmlPreview>,
     app: Weak<App>,
     scroller: gtk::ScrolledWindow,
     bar: adw::Banner,
@@ -46,26 +48,6 @@ pub(crate) struct EditorView {
 }
 
 const DISK_SETTLE: std::time::Duration = std::time::Duration::from_millis(250);
-
-pub(crate) fn is_html(path: &Path) -> bool {
-    gio::content_type_guess(Some(path), None::<&[u8]>).0 == "text/html"
-}
-
-fn browser_root(path: &Path) -> gtk::Box {
-    let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    if !is_html(path) {
-        return root;
-    }
-    let button = gtk::Button::with_label("Open in Browser");
-    button.set_action_name(Some(Cmd::OpenPathDefault.action()));
-    button.set_action_target_value(Some(&path.to_string_lossy().to_variant()));
-    button.set_tooltip_text(Some("Open in the default browser"));
-    button.set_focusable(false);
-    button.set_halign(gtk::Align::End);
-    button.add_css_class("flat");
-    root.append(&button);
-    root
-}
 
 fn disk_file(path: &Path) -> sourceview::File {
     sourceview::File::builder()
@@ -112,10 +94,15 @@ impl EditorView {
             .as_ref()
             .map_or(MarkdownMode::Source, |_| prose_file_prefs(path).mode);
         let bar = adw::Banner::new("");
-        let root = browser_root(path);
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.append(&bar);
         let switch = prose.as_ref().map(|_| switch::add_row(path, &root));
-        let stack = list::pages(path, &root, &scroller);
+        let html = html::HtmlPreview::build(path, &root, &scroller);
+        let stack = if html.is_none() {
+            list::pages(path, &root, &scroller)
+        } else {
+            None
+        };
         let editor = Rc::new(Self {
             root: root.upcast(),
             scroller,
@@ -135,10 +122,12 @@ impl EditorView {
             syncing: Cell::new(false),
             list: OnceCell::new(),
             stack,
+            html,
             app: Rc::downgrade(app),
         });
         editor.attach_list();
         editor.connect_switch();
+        editor.connect_html();
         let this = Rc::downgrade(&editor);
         editor.bar.connect_button_clicked(move |_| {
             defer(&this, move |this| {
@@ -319,6 +308,9 @@ impl EditorView {
                 this.attach_vim();
             }
             this.bar.set_revealed(false);
+            if result.is_ok() {
+                this.refresh_html();
+            }
             let adjustment = this.scroller.vadjustment();
             glib::idle_add_local_once(move || adjustment.set_value(scroll));
             if result.is_ok() && this.stale.replace(false) {

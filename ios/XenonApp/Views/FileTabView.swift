@@ -11,6 +11,7 @@ struct FileTabView: View {
     @Environment(\.openURL) private var openURL
 
     @State private var showRawMarkdown = false
+    @State private var showHTMLCode = false
     @State private var wrapLines = true
     @State private var editorTrigger = EditorTrigger()
     @State private var hasHardwareKeyboard = GCKeyboard.coalesced != nil
@@ -70,6 +71,19 @@ struct FileTabView: View {
             Spacer(minLength: 4)
 
             if case .loaded = document.state {
+                if document.isHTML {
+                    Button {
+                        showHTMLCode.toggle()
+                    } label: {
+                        Image(systemName: showHTMLCode ? "globe" : "chevron.left.forwardslash.chevron.right")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(showHTMLCode ? .secondary : Color.accentColor)
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(showHTMLCode ? "Preview HTML" : "Edit HTML")
+                }
+
                 if document.isMarkdown {
                     Button {
                         showRawMarkdown.toggle()
@@ -235,53 +249,57 @@ struct FileTabView: View {
             QuickLookPreviewView(url: url)
                 .ignoresSafeArea(.container, edges: .bottom)
         case .loaded:
-            VStack(spacing: 0) {
-                CodeEditorView(
-                    text: $document.text,
-                    documentID: document.id,
-                    loadGeneration: document.loadGeneration,
-                    config: EditorConfig(
-                        path: document.path,
-                        isEditable: !document.isReadOnly,
-                        fontSize: CGFloat(session.preferences.fontSize),
-                        wrapLines: wrapLines || proseMode,
-                        vimMode: vimMode,
-                        proseMode: proseMode,
-                        isDark: editorIsDark
-                    ),
-                    trigger: editorTrigger,
-                    onSave: { Task { await performSave(force: false) } },
-                    onClose: { force in
-                        if force {
+            if document.isHTML && !showHTMLCode {
+                HTMLPreviewView(html: document.text, onOpenURL: { openURL($0) })
+            } else {
+                VStack(spacing: 0) {
+                    CodeEditorView(
+                        text: $document.text,
+                        documentID: document.id,
+                        loadGeneration: document.loadGeneration,
+                        config: EditorConfig(
+                            path: document.path,
+                            isEditable: !document.isReadOnly,
+                            fontSize: CGFloat(session.preferences.fontSize),
+                            wrapLines: wrapLines || proseMode,
+                            vimMode: vimMode,
+                            proseMode: proseMode,
+                            isDark: editorIsDark
+                        ),
+                        trigger: editorTrigger,
+                        onSave: { Task { await performSave(force: false) } },
+                        onClose: { force in
+                            if force {
+                                Task {
+                                    await document.reloadDiscardingChanges()
+                                    onClose()
+                                }
+                            } else if document.isDirty {
+                                session.showToast("Unsaved changes (use :q! to discard or :wq to save).")
+                            } else {
+                                onClose()
+                            }
+                        },
+                        onSaveAndClose: {
                             Task {
-                                await document.reloadDiscardingChanges()
-                                onClose()
+                                if await performSave(force: false) {
+                                    onClose()
+                                }
                             }
-                        } else if document.isDirty {
-                            session.showToast("Unsaved changes (use :q! to discard or :wq to save).")
-                        } else {
-                            onClose()
-                        }
-                    },
-                    onSaveAndClose: {
-                        Task {
-                            if await performSave(force: false) {
-                                onClose()
-                            }
-                        }
-                    },
-                    onOpenURL: { openURL($0) }
-                )
+                        },
+                        onOpenURL: { openURL($0) }
+                    )
 
-                if !document.isReadOnly && vimMode && !hasHardwareKeyboard {
-                    vimQuickBar
+                    if !document.isReadOnly && vimMode && !hasHardwareKeyboard {
+                        vimQuickBar
+                    }
                 }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in
-                hasHardwareKeyboard = GCKeyboard.coalesced != nil
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in
-                hasHardwareKeyboard = GCKeyboard.coalesced != nil
+                .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in
+                    hasHardwareKeyboard = GCKeyboard.coalesced != nil
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in
+                    hasHardwareKeyboard = GCKeyboard.coalesced != nil
+                }
             }
         }
     }
