@@ -99,7 +99,7 @@ impl EditorView {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.append(&bar);
         let switch = prose.as_ref().map(|_| switch::add_row(path, &root));
-        let html = html::HtmlPreview::build(path, &root, &scroller);
+        let html = html::HtmlPreview::build(app, path, &root, &scroller);
         let stack = if html.is_none() {
             list::pages(path, &root, &scroller)
         } else {

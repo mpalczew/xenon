@@ -1,11 +1,12 @@
 use std::path::Path;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use adw::prelude::*;
 use gtk::{gio, glib};
 use webkit6::prelude::*;
 
 use super::EditorView;
+use crate::app::App;
 use crate::commands::Cmd;
 
 pub(crate) fn is_html(path: &Path) -> bool {
@@ -20,6 +21,7 @@ pub(super) struct HtmlPreview {
 
 impl HtmlPreview {
     pub(super) fn build(
+        app: &Rc<App>,
         path: &Path,
         root: &gtk::Box,
         scroller: &gtk::ScrolledWindow,
@@ -37,8 +39,7 @@ impl HtmlPreview {
         switch.set_active_name(Some("preview"));
 
         let open = gtk::Button::with_label("Open in Browser");
-        open.set_action_name(Some(Cmd::OpenPathDefault.action()));
-        open.set_action_target_value(Some(&path.to_string_lossy().to_variant()));
+        open.set_action_name(Some(Cmd::OpenInBrowser.action()));
         open.set_tooltip_text(Some("Open in the default browser"));
         open.set_focusable(false);
         open.set_hexpand(true);
@@ -61,8 +62,9 @@ impl HtmlPreview {
             .hexpand(true)
             .vexpand(true)
             .build();
+        let weak_app: Weak<App> = Rc::downgrade(app);
         // sync: decide-policy must inspect the navigation action and ignore external links before returning.
-        web.connect_decide_policy(|_, decision, kind| {
+        web.connect_decide_policy(move |_, decision, kind| {
             if !matches!(
                 kind,
                 webkit6::PolicyDecisionType::NavigationAction
@@ -88,12 +90,11 @@ impl HtmlPreview {
             };
             if uri.starts_with("http://") || uri.starts_with("https://") {
                 decision.ignore();
+                let weak_app = weak_app.clone();
                 glib::idle_add_local_once(move || {
-                    gtk::UriLauncher::new(&uri).launch(
-                        None::<&gtk::Window>,
-                        gio::Cancellable::NONE,
-                        |_| {},
-                    );
+                    if let Some(app) = weak_app.upgrade() {
+                        app.launch(&uri);
+                    }
                 });
                 return true;
             }
