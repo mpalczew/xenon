@@ -21,6 +21,7 @@ impl DiffBar {
         let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         root.add_css_class("xdiff-bar");
         root.set_size_request(width, height);
+        root.set_hexpand(false);
         root.set_halign(gtk::Align::Center);
         root.set_valign(gtk::Align::Center);
         root.set_overflow(gtk::Overflow::Hidden);
