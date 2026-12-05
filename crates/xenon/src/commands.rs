@@ -140,7 +140,7 @@ commands! {
     },
     ReloadHtml = "reload-html" => Spec {
         label: "Reload HTML Preview", icon: "view-refresh-symbolic",
-        keys: &["<Control><Alt>r"],
+        keys: &["<Control><Alt>r", "F5"],
         ..Spec::run(|a| a.reload_html())
     },
     CloseTab = "close-tab" => Spec {

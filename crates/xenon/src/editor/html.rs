@@ -40,7 +40,11 @@ impl HtmlPreview {
 
         let reload = gtk::Button::from_icon_name("view-refresh-symbolic");
         reload.set_action_name(Some(Cmd::ReloadHtml.action()));
-        reload.set_tooltip_text(Some("Reload HTML preview"));
+        let tip = Cmd::ReloadHtml.chord().map_or_else(
+            || "Reload HTML preview".into(),
+            |c| format!("Reload HTML preview ({c})"),
+        );
+        reload.set_tooltip_text(Some(&tip));
         reload.set_focusable(false);
         reload.set_hexpand(true);
         reload.set_halign(gtk::Align::End);
@@ -148,6 +152,9 @@ impl EditorView {
     }
 
     pub(crate) fn reload_html(self: &Rc<Self>) {
+        if !self.html.as_ref().is_some_and(HtmlPreview::showing) {
+            return;
+        }
         if self.buffer.is_modified() {
             self.refresh_html();
         } else {
