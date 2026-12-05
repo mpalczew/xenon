@@ -133,11 +133,13 @@ public enum TerminalLink: Equatable, Sendable {
         }
 
         if cleaned.hasPrefix("~/") {
-            return []
+            return [cleaned]
         }
         if cleaned.hasPrefix("/") {
-            guard let rel = relative(from: cleaned) else { return [] }
-            return [rel]
+            if let rel = relative(from: cleaned) {
+                return [rel]
+            }
+            return [cleaned]
         }
 
         var out: [String] = []

@@ -17,6 +17,7 @@ pub(super) struct HtmlPreview {
     web: webkit6::WebView,
     stack: gtk::Stack,
     switch: adw::ToggleGroup,
+    reload: gtk::Button,
 }
 
 impl HtmlPreview {
@@ -38,17 +39,23 @@ impl HtmlPreview {
         }
         switch.set_active_name(Some("preview"));
 
+        let reload = gtk::Button::from_icon_name("view-refresh-symbolic");
+        reload.set_tooltip_text(Some("Reload (Ctrl+R)"));
+        reload.set_focusable(false);
+        reload.set_hexpand(true);
+        reload.set_halign(gtk::Align::End);
+        reload.add_css_class("flat");
+
         let open = gtk::Button::with_label("Open in Browser");
         open.set_action_name(Some(Cmd::OpenInBrowser.action()));
         open.set_tooltip_text(Some("Open in the default browser"));
         open.set_focusable(false);
-        open.set_hexpand(true);
-        open.set_halign(gtk::Align::End);
         open.add_css_class("flat");
 
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         row.add_css_class("toolbar");
         row.append(&switch);
+        row.append(&reload);
         row.append(&open);
         root.append(&row);
 
@@ -108,7 +115,12 @@ impl HtmlPreview {
         stack.set_visible_child_name("preview");
         root.append(&stack);
 
-        Some(Self { web, stack, switch })
+        Some(Self {
+            web,
+            stack,
+            switch,
+            reload,
+        })
     }
 
     pub(super) fn showing(&self) -> bool {
@@ -138,6 +150,19 @@ impl EditorView {
                 }
             });
         });
+        let weak = Rc::downgrade(self);
+        html.reload.connect_clicked(move |_| {
+            let Some(this) = weak.upgrade() else { return };
+            glib::idle_add_local_once(move || this.reload_html());
+        });
+    }
+
+    pub(super) fn reload_html(self: &Rc<Self>) {
+        if self.buffer.is_modified() {
+            self.refresh_html();
+        } else {
+            self.load();
+        }
     }
 
     pub(super) fn refresh_html(&self) {

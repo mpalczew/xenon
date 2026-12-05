@@ -191,7 +191,7 @@ internal struct WireStyle: Decodable, Sendable {
     private static func validatedURL(_ raw: String) -> URL? {
         guard let url = URL(string: raw),
               let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https" || scheme == "mailto"
+              scheme == "http" || scheme == "https" || scheme == "mailto" || scheme == "file"
         else {
             return nil
         }

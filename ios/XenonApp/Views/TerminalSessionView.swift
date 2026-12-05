@@ -460,14 +460,6 @@ struct TerminalSessionView: View {
             cwd: cwd,
             workspaceRoot: workspace.rootPath
         )
-        if candidates.isEmpty {
-            if raw.hasPrefix("/") || raw.hasPrefix("~/") || raw.hasPrefix("../") {
-                session.showToast("File is outside this workspace.")
-            } else if let fallbackClick {
-                await session.handle(.click(fallbackClick))
-            }
-            return
-        }
         for path in candidates {
             if openFiles.contains(where: { $0.path == path }) {
                 activeFilePath = path

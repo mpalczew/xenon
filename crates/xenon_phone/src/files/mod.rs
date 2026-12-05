@@ -73,6 +73,30 @@ pub(super) fn canon_workspace(workspace_id: &str) -> Result<PathBuf, FileError> 
     fs::canonicalize(&root).map_err(map_io)
 }
 
+pub(super) fn resolve_read(
+    canon_root: &Path,
+    raw: &str,
+) -> Result<(String, PathBuf, bool), FileError> {
+    if raw.starts_with('/') || raw.starts_with("~/") {
+        if raw.contains('\0') {
+            return Err(FileError::BadRequest("invalid path".into()));
+        }
+        let expanded = xenon_finder::discover::expand_user_path(raw)
+            .ok_or_else(|| FileError::BadRequest("invalid path".into()))?;
+        let canon = fs::canonicalize(&expanded).map_err(map_io)?;
+        if let Ok(rel) = canon.strip_prefix(canon_root)
+            && !rel.as_os_str().is_empty()
+            && let Some(rel_str) = rel.to_str()
+        {
+            return Ok((rel_str.to_string(), canon, false));
+        }
+        return Ok((raw.to_string(), canon, true));
+    }
+    let rel = RelPath::parse(raw, false)?;
+    let target = confine_existing(canon_root, &rel)?;
+    Ok((rel.0, target, false))
+}
+
 pub(super) fn confine_existing(canon_root: &Path, rel: &RelPath) -> Result<PathBuf, FileError> {
     let joined = if rel.0.is_empty() {
         canon_root.to_path_buf()
@@ -441,9 +465,12 @@ impl Phone {
         rel_path: &str,
     ) -> Result<FileDocumentWire, FileError> {
         let canon_root = canon_workspace(workspace_id)?;
-        let rel = RelPath::parse(rel_path, false)?;
-        let target = confine_existing(&canon_root, &rel)?;
-        read_document_at(&rel.0, &target)
+        let (display, target, external) = resolve_read(&canon_root, rel_path)?;
+        let mut doc = read_document_at(&display, &target)?;
+        if external {
+            doc.readonly = true;
+        }
+        Ok(doc)
     }
 
     pub(crate) fn read_raw_file(
@@ -452,8 +479,7 @@ impl Phone {
         rel_path: &str,
     ) -> Result<RawFile, FileError> {
         let canon_root = canon_workspace(workspace_id)?;
-        let rel = RelPath::parse(rel_path, false)?;
-        let target = confine_existing(&canon_root, &rel)?;
+        let (_, target, _) = resolve_read(&canon_root, rel_path)?;
         let meta = fs::metadata(&target).map_err(map_io)?;
         if !meta.is_file() {
             return Err(FileError::BadRequest("not a regular file".into()));
