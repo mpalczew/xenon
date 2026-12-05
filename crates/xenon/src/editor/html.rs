@@ -17,7 +17,6 @@ pub(super) struct HtmlPreview {
     web: webkit6::WebView,
     stack: gtk::Stack,
     switch: adw::ToggleGroup,
-    reload: gtk::Button,
 }
 
 impl HtmlPreview {
@@ -40,7 +39,8 @@ impl HtmlPreview {
         switch.set_active_name(Some("preview"));
 
         let reload = gtk::Button::from_icon_name("view-refresh-symbolic");
-        reload.set_tooltip_text(Some("Reload (Ctrl+R)"));
+        reload.set_action_name(Some(Cmd::ReloadHtml.action()));
+        reload.set_tooltip_text(Some("Reload HTML preview"));
         reload.set_focusable(false);
         reload.set_hexpand(true);
         reload.set_halign(gtk::Align::End);
@@ -115,12 +115,7 @@ impl HtmlPreview {
         stack.set_visible_child_name("preview");
         root.append(&stack);
 
-        Some(Self {
-            web,
-            stack,
-            switch,
-            reload,
-        })
+        Some(Self { web, stack, switch })
     }
 
     pub(super) fn showing(&self) -> bool {
@@ -150,14 +145,9 @@ impl EditorView {
                 }
             });
         });
-        let weak = Rc::downgrade(self);
-        html.reload.connect_clicked(move |_| {
-            let Some(this) = weak.upgrade() else { return };
-            glib::idle_add_local_once(move || this.reload_html());
-        });
     }
 
-    pub(super) fn reload_html(self: &Rc<Self>) {
+    pub(crate) fn reload_html(self: &Rc<Self>) {
         if self.buffer.is_modified() {
             self.refresh_html();
         } else {

@@ -55,6 +55,13 @@ impl App {
         }
     }
 
+    pub(crate) fn reload_html(&self) {
+        match self.current_editor() {
+            Some(editor) if crate::editor::is_html(&editor.path) => editor.reload_html(),
+            _ => self.toast("Open an HTML file first"),
+        }
+    }
+
     pub(crate) fn copy_code(&self) {
         let selected = self
             .current_term()

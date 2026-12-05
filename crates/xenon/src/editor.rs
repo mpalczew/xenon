@@ -170,15 +170,6 @@ impl EditorView {
                 glib::idle_add_local_once(move || this.save());
                 return glib::Propagation::Stop;
             }
-            if ((ctrl
-                && !state.contains(gdk::ModifierType::SHIFT_MASK)
-                && matches!(key, gdk::Key::r | gdk::Key::R))
-                || key == gdk::Key::F5)
-                && this.html.as_ref().is_some_and(html::HtmlPreview::showing)
-            {
-                glib::idle_add_local_once(move || this.reload_html());
-                return glib::Propagation::Stop;
-            }
             let handled = match key {
                 gdk::Key::_1 if alt => this.set_mode(MarkdownMode::Prose),
                 gdk::Key::_3 if alt => this.set_mode(MarkdownMode::Source),

@@ -595,8 +595,14 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
     }
 
     func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
-        if case .link = textItem.content {
-            return nil
+        if case .link(let url) = textItem.content {
+            return UIAction { [weak self] _ in
+                if url.isFileURL {
+                    self?.onEvent(.openPath(url.path, fallbackClick: nil))
+                } else {
+                    self?.onEvent(.openLink(url))
+                }
+            }
         }
         return defaultAction
     }
@@ -624,31 +630,38 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
             nil
         }
 
-        if !hadSelection, !buf.isAltScreen,
-           let hit = detectLink(in: tv, at: pt)
-        {
-            switch hit {
-            case .url(let url):
-                onEvent(.openLink(url))
-            case .path(let path):
-                onEvent(.openPath(path, fallbackClick: cell))
+        if !hadSelection, !buf.isAltScreen {
+            if hasLinkAttribute(in: tv, at: pt) {
+                return
             }
-            return
+            if let hit = detectLink(in: tv, at: pt) {
+                switch hit {
+                case .url(let url):
+                    onEvent(.openLink(url))
+                case .path(let path):
+                    onEvent(.openPath(path, fallbackClick: cell))
+                }
+                return
+            }
         }
         if let cell {
             onEvent(.click(cell))
         }
     }
 
-    private func detectLink(in tv: UITextView, at pt: CGPoint) -> TerminalLink? {
-        guard let pos = tv.closestPosition(to: pt) else { return nil }
+    private func hasLinkAttribute(in tv: UITextView, at pt: CGPoint) -> Bool {
+        guard let pos = tv.closestPosition(to: pt) else { return false }
         let attr = tv.attributedText ?? NSAttributedString()
         let offset = tv.offset(from: tv.beginningOfDocument, to: pos)
-        guard offset >= 0, offset < attr.length else { return nil }
-        if let url = attr.attribute(.link, at: offset, effectiveRange: nil) as? URL {
-            return url.isFileURL ? .path(url.path) : .url(url)
-        }
-        let ns = attr.string as NSString
+        guard offset >= 0, offset < attr.length else { return false }
+        return attr.attribute(.link, at: offset, effectiveRange: nil) != nil
+    }
+
+    private func detectLink(in tv: UITextView, at pt: CGPoint) -> TerminalLink? {
+        guard let pos = tv.closestPosition(to: pt) else { return nil }
+        let ns = (tv.text ?? "") as NSString
+        let offset = tv.offset(from: tv.beginningOfDocument, to: pos)
+        guard offset >= 0, offset < ns.length else { return nil }
         let lineRange = ns.lineRange(for: NSRange(location: offset, length: 0))
         let lineText = ns.substring(with: lineRange)
         return TerminalLink.detect(in: lineText, utf16Offset: offset - lineRange.location)

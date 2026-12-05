@@ -138,6 +138,11 @@ commands! {
         label: "Open in Browser", keys: &["<Control><Alt>o"],
         ..Spec::run(|a| a.open_in_browser())
     },
+    ReloadHtml = "reload-html" => Spec {
+        label: "Reload HTML Preview", icon: "view-refresh-symbolic",
+        keys: &["<Control><Alt>r"],
+        ..Spec::run(|a| a.reload_html())
+    },
     CloseTab = "close-tab" => Spec {
         label: "Close Tab", keys: &["<Control>w"],
         ..Spec::run(|a| a.close_active_tab())
