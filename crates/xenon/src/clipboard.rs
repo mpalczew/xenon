@@ -57,7 +57,10 @@ impl App {
 
     pub(crate) fn reload_html(&self) {
         match self.current_editor() {
-            Some(editor) if crate::editor::is_html(&editor.path) => editor.reload_html(),
+            Some(editor) if editor.is_html_preview() => editor.reload_html(),
+            Some(editor) if crate::editor::is_html(&editor.path) => {
+                self.toast("Switch to HTML preview first");
+            }
             _ => self.toast("Open an HTML file first"),
         }
     }

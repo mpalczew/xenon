@@ -151,10 +151,11 @@ impl EditorView {
         });
     }
 
+    pub(crate) fn is_html_preview(&self) -> bool {
+        self.html.as_ref().is_some_and(HtmlPreview::showing)
+    }
+
     pub(crate) fn reload_html(self: &Rc<Self>) {
-        if !self.html.as_ref().is_some_and(HtmlPreview::showing) {
-            return;
-        }
         if self.buffer.is_modified() {
             self.refresh_html();
         } else {
