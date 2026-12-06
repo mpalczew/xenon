@@ -10,14 +10,7 @@ use super::EditorView;
 use crate::commands::Cmd;
 
 const DISK_SETTLE: std::time::Duration = std::time::Duration::from_millis(250);
-const MAX_HIGHLIGHT_LINE: usize = 4_096;
-
-pub(super) type DiskStamp = (u64, Option<std::time::SystemTime>);
-
-fn disk_stamp(path: &Path) -> Option<DiskStamp> {
-    let meta = std::fs::metadata(path).ok()?;
-    Some((meta.len(), meta.modified().ok()))
-}
+const MAX_HIGHLIGHT_LINE: i32 = 4_096;
 
 fn limits(regular: bool, len: u64) -> Result<(), String> {
     if !regular {
@@ -32,6 +25,18 @@ fn limits(regular: bool, len: u64) -> Result<(), String> {
 pub(crate) fn check(path: &Path) -> Result<(), String> {
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     limits(meta.is_file(), meta.len())
+}
+
+fn has_long_line(buffer: &sourceview::Buffer) -> bool {
+    let mut iter = buffer.start_iter();
+    loop {
+        if iter.chars_in_line() > MAX_HIGHLIGHT_LINE {
+            return true;
+        }
+        if !iter.forward_line() {
+            return false;
+        }
+    }
 }
 
 impl EditorView {
@@ -76,39 +81,30 @@ impl EditorView {
         if !self.loaded.get() {
             return;
         }
-        match disk_stamp(&self.path) {
-            None => {
-                self.deleted.set(true);
-                self.show_bar(
-                    "File was deleted on disk. Your buffer is still open.",
-                    false,
-                );
-                self.buffer.set_modified(true);
-            }
-            Some(stamp) if self.disk_stamp.get() == Some(stamp) => {
-                self.deleted.set(false);
-                self.bar.set_revealed(false);
-            }
-            Some(_) if self.buffer.is_modified() => {
-                self.deleted.set(false);
-                let save_as = Cmd::SaveAs
-                    .chord()
-                    .map_or_else(String::new, |c| format!(" ({c})"));
-                self.show_bar(
-                    &format!("File changed on disk. Load it, or save yours with Save As{save_as}."),
-                    true,
-                );
-            }
-            Some(_) => {
-                self.deleted.set(false);
-                self.load();
-            }
+        self.file.check_file_on_disk();
+        if self.file.is_deleted() {
+            self.show_bar(
+                "File was deleted on disk. Your buffer is still open.",
+                false,
+            );
+            self.buffer.set_modified(true);
+        } else if !self.file.is_externally_modified() {
+            self.bar.set_revealed(false);
+        } else if self.buffer.is_modified() {
+            let save_as = Cmd::SaveAs
+                .chord()
+                .map_or_else(String::new, |c| format!(" ({c})"));
+            self.show_bar(
+                &format!("File changed on disk. Load it, or save yours with Save As{save_as}."),
+                true,
+            );
+        } else {
+            self.load();
         }
     }
 
-    async fn read(&self) -> Result<(String, Option<DiskStamp>), String> {
-        let file = gio::File::for_path(&self.path);
-        let info = file
+    async fn read(&self) -> Result<(), String> {
+        let info = gio::File::for_path(&self.path)
             .query_info_future(
                 "standard::type,standard::size",
                 gio::FileQueryInfoFlags::NONE,
@@ -120,18 +116,18 @@ impl EditorView {
             info.file_type() == gio::FileType::Regular,
             info.size() as u64,
         )?;
-        let (bytes, _) = file
-            .load_contents_future()
+        let loader = sourceview::FileLoader::new(&self.buffer, &self.file);
+        loader
+            .load_future(glib::Priority::DEFAULT)
+            .0
             .await
-            .map_err(|e| e.message().to_string())?;
-        limits(true, bytes.len() as u64)?;
-        if bytes.contains(&0) {
-            return Err("xenon cannot edit this binary file".into());
-        }
-        let text = std::str::from_utf8(&bytes)
-            .map(str::to_owned)
-            .map_err(|_| "xenon cannot edit this binary file".to_string())?;
-        Ok((text, disk_stamp(&self.path)))
+            .map_err(|e| {
+                if e.matches(sourceview::FileLoaderError::ConversionFallback) {
+                    "xenon cannot edit this binary file".into()
+                } else {
+                    e.message().to_string()
+                }
+            })
     }
 
     pub(super) fn load(self: &Rc<Self>) {
@@ -142,52 +138,43 @@ impl EditorView {
         let cursor = self.buffer.iter_at_offset(self.buffer.cursor_position());
         let (line, col) = (cursor.line(), cursor.line_offset());
         let scroll = self.scroller.vadjustment().value();
-        // `set_text` clears marks; the Vim input method keeps its own, so reattach it.
+        // The loader deletes every mark; the Vim input method keeps its own and
+        // would delete them again, so it starts over on the new text.
         let vim = self.vim.borrow().is_some();
         if vim {
             self.detach_vim();
         }
+        self.buffer.set_highlight_syntax(false);
+        self.buffer.set_language(None);
+        self.view.set_buffer(Some(&gtk::TextBuffer::new(None)));
         let this = self.clone();
         glib::spawn_future_local(async move {
             let result = this.read().await;
-            let ok = match result {
-                Ok((text, stamp)) => {
-                    let long_lines = text.lines().any(|l| l.len() > MAX_HIGHLIGHT_LINE);
-                    this.long_lines.set(long_lines);
-                    this.buffer.set_highlight_syntax(!long_lines);
-                    this.buffer.set_language(
-                        if long_lines {
-                            None
-                        } else {
-                            crate::theme::language(&this.path)
-                        }
-                        .as_ref(),
-                    );
-                    if long_lines {
-                        this.view.set_wrap_mode(gtk::WrapMode::None);
-                    }
-                    this.buffer.begin_irreversible_action();
-                    this.buffer.set_text(&text);
-                    this.buffer.end_irreversible_action();
-                    this.disk_stamp.set(stamp);
-                    this.deleted.set(false);
-                    this.view.set_editable(true);
-                    if !long_lines && let Some(app) = this.app.upgrade() {
-                        this.restyle(&app);
-                    }
-                    true
-                }
-                Err(why) => {
-                    this.buffer.begin_irreversible_action();
-                    this.buffer.set_text(&format!("{why}\n"));
-                    this.buffer.end_irreversible_action();
-                    false
-                }
+            let long_lines = if let Err(why) = &result {
+                this.buffer.begin_irreversible_action();
+                this.buffer.set_text(&format!("{why}\n"));
+                this.buffer.end_irreversible_action();
+                false
+            } else {
+                this.view.set_editable(true);
+                has_long_line(&this.buffer)
             };
+            this.long_lines.set(long_lines);
+            if !long_lines && result.is_ok() {
+                this.buffer
+                    .set_language(crate::theme::language(&this.path).as_ref());
+            }
+            if long_lines {
+                this.view.set_wrap_mode(gtk::WrapMode::None);
+            }
+            this.view.set_buffer(Some(&this.buffer));
             this.buffer.set_modified(false);
-            this.loading.set(!ok);
-            if ok {
+            this.loading.set(result.is_err());
+            if result.is_ok() {
                 this.loaded.set(true);
+                if let Some(app) = this.app.upgrade() {
+                    this.restyle(&app);
+                }
             }
             if let Some(prose) = &this.prose {
                 prose.refit_column();
@@ -201,12 +188,12 @@ impl EditorView {
                 this.attach_vim();
             }
             this.bar.set_revealed(false);
-            if ok {
+            if result.is_ok() {
                 this.refresh_html();
             }
             let adjustment = this.scroller.vadjustment();
             glib::idle_add_local_once(move || adjustment.set_value(scroll));
-            if ok && this.stale.replace(false) {
+            if result.is_ok() && this.stale.replace(false) {
                 this.sync_from_disk();
             }
         });
@@ -253,8 +240,6 @@ impl EditorView {
             if let Some(app) = app.upgrade() {
                 match result {
                     Ok(()) => {
-                        this.disk_stamp.set(disk_stamp(&this.path));
-                        this.deleted.set(false);
                         this.bar.set_revealed(false);
                         app.toast(&format!("Saved {name}"));
                     }

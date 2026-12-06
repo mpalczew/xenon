@@ -29,8 +29,6 @@ pub(crate) struct EditorView {
     loading: Cell<bool>,
     loaded: Cell<bool>,
     long_lines: Cell<bool>,
-    deleted: Cell<bool>,
-    disk_stamp: Cell<Option<io::DiskStamp>>,
     vim: RefCell<
         Option<(
             sourceview::VimIMContext,
@@ -107,8 +105,6 @@ impl EditorView {
             loading: Cell::new(false),
             loaded: Cell::new(false),
             long_lines: Cell::new(false),
-            deleted: Cell::new(false),
-            disk_stamp: Cell::new(None),
             vim: RefCell::new(None),
             prose,
             mode: Cell::new(mode),
@@ -125,7 +121,7 @@ impl EditorView {
         let this = Rc::downgrade(&editor);
         editor.bar.connect_button_clicked(move |_| {
             defer(&this, move |this| {
-                if this.deleted.get() {
+                if this.file.is_deleted() {
                     this.bar.set_revealed(false);
                 } else {
                     this.load();
