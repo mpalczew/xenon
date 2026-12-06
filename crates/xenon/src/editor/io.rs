@@ -1,4 +1,3 @@
-use std::io::Read;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -28,15 +27,28 @@ pub(crate) fn check(path: &Path) -> Result<(), String> {
     limits(meta.is_file(), meta.len())
 }
 
-fn looks_binary(path: &Path) -> bool {
-    let Ok(mut file) = std::fs::File::open(path) else {
+async fn looks_binary(file: &gio::File) -> bool {
+    let Ok(stream) = file.read_future(glib::Priority::DEFAULT).await else {
         return false;
     };
-    let mut buf = [0u8; 8192];
-    let Ok(n) = file.read(&mut buf) else {
+    let Ok(bytes) = stream
+        .read_bytes_future(8192, glib::Priority::DEFAULT)
+        .await
+    else {
         return false;
     };
-    buf[..n].contains(&0)
+    bytes.as_ref().contains(&0)
+}
+
+fn buffer_bytes(buffer: &sourceview::Buffer) -> u64 {
+    let mut total = 0u64;
+    let mut iter = buffer.start_iter();
+    loop {
+        total += iter.bytes_in_line() as u64;
+        if !iter.forward_line() {
+            return total;
+        }
+    }
 }
 
 fn has_long_line(buffer: &sourceview::Buffer) -> bool {
@@ -116,7 +128,8 @@ impl EditorView {
     }
 
     async fn read(&self) -> Result<(), String> {
-        let info = gio::File::for_path(&self.path)
+        let file = gio::File::for_path(&self.path);
+        let info = file
             .query_info_future(
                 "standard::type,standard::size",
                 gio::FileQueryInfoFlags::NONE,
@@ -128,7 +141,7 @@ impl EditorView {
             info.file_type() == gio::FileType::Regular,
             info.size() as u64,
         )?;
-        if looks_binary(&self.path) {
+        if looks_binary(&file).await {
             return Err("xenon cannot edit this binary file".into());
         }
         let loader = sourceview::FileLoader::new(&self.buffer, &self.file);
@@ -143,7 +156,7 @@ impl EditorView {
                     e.message().to_string()
                 }
             })?;
-        limits(true, self.buffer.char_count() as u64)?;
+        limits(true, buffer_bytes(&self.buffer))?;
         Ok(())
     }
 
