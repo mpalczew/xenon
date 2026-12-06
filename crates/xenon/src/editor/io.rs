@@ -1,3 +1,4 @@
+use std::io::Read;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -25,6 +26,17 @@ fn limits(regular: bool, len: u64) -> Result<(), String> {
 pub(crate) fn check(path: &Path) -> Result<(), String> {
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     limits(meta.is_file(), meta.len())
+}
+
+fn looks_binary(path: &Path) -> bool {
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut buf = [0u8; 8192];
+    let Ok(n) = file.read(&mut buf) else {
+        return false;
+    };
+    buf[..n].contains(&0)
 }
 
 fn has_long_line(buffer: &sourceview::Buffer) -> bool {
@@ -116,6 +128,9 @@ impl EditorView {
             info.file_type() == gio::FileType::Regular,
             info.size() as u64,
         )?;
+        if looks_binary(&self.path) {
+            return Err("xenon cannot edit this binary file".into());
+        }
         let loader = sourceview::FileLoader::new(&self.buffer, &self.file);
         loader
             .load_future(glib::Priority::DEFAULT)
@@ -127,7 +142,9 @@ impl EditorView {
                 } else {
                     e.message().to_string()
                 }
-            })
+            })?;
+        limits(true, self.buffer.char_count() as u64)?;
+        Ok(())
     }
 
     pub(super) fn load(self: &Rc<Self>) {
