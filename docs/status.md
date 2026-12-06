@@ -14,5 +14,7 @@
 - Worklist: desktop list, capture dialog, and phone/iOS views not yet fully tried by
   hand. `docs/designs/workspace-worklist.md`
 - Keyboard: healthy; per-tab zoom not yet tried by hand. `crates/xenon/src/commands.rs`
-- Terminal holders: healthy and in daily use. `docs/designs/terminal-holders.md`
+- Terminal holders: healthy and in daily use; desktop terminal occasionally snaps back
+  to bottom on two-finger scroll up (temporary `[term-scroll]` log active).
+  `docs/designs/terminal-holders.md`
 - Review CI: healthy; Claude Sonnet reviews every push to `main`. `docs/review.md`
