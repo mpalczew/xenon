@@ -420,7 +420,7 @@ impl EditorView {
         let Some(app) = self.app.upgrade() else {
             return;
         };
-        if self.loading.get() {
+        if self.loading.get() || !self.loaded.get() {
             return;
         }
         let dialog = gtk::FileDialog::new();
@@ -442,7 +442,7 @@ impl EditorView {
     }
 
     pub(crate) fn save(self: &Rc<Self>) {
-        if self.loading.get() {
+        if self.loading.get() || !self.loaded.get() {
             return;
         }
         let saver = sourceview::FileSaver::new(&self.buffer, &self.file);
