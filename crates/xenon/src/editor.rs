@@ -26,6 +26,7 @@ pub(crate) struct EditorView {
     pub buffer: sourceview::Buffer,
     pub path: PathBuf,
     loading: Cell<bool>,
+    loaded: Cell<bool>,
     vim: RefCell<
         Option<(
             sourceview::VimIMContext,
@@ -117,6 +118,7 @@ impl EditorView {
             buffer,
             path: path.to_path_buf(),
             loading: Cell::new(false),
+            loaded: Cell::new(false),
             vim: RefCell::new(None),
             prose,
             mode: Cell::new(mode),
@@ -188,7 +190,11 @@ impl EditorView {
         editor.root.add_controller(keys);
         editor.buffer.set_modified(false);
         editor.watch_disk();
-        editor.load();
+        if editor.is_html_preview() {
+            editor.refresh_html();
+        } else {
+            editor.load();
+        }
         editor
     }
 
@@ -221,6 +227,16 @@ impl EditorView {
     fn sync_from_disk(self: &Rc<Self>) {
         if self.loading.get() {
             self.stale.set(true);
+            return;
+        }
+        if self.is_html_preview() && !self.buffer.is_modified() {
+            if self.path.exists() {
+                self.loaded.set(false);
+                self.refresh_html();
+            }
+            return;
+        }
+        if !self.loaded.get() {
             return;
         }
         self.file.check_file_on_disk();
@@ -298,6 +314,9 @@ impl EditorView {
             }
             this.buffer.set_modified(false);
             this.loading.set(result.is_err());
+            if result.is_ok() {
+                this.loaded.set(true);
+            }
             if let Some(prose) = &this.prose {
                 prose.refit_column();
             }

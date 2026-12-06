@@ -145,6 +145,9 @@ impl EditorView {
                     this.refresh_html();
                     html.web.grab_focus();
                 } else {
+                    if !this.loaded.get() && !this.loading.get() {
+                        this.load();
+                    }
                     this.view.grab_focus();
                 }
             });
@@ -156,11 +159,10 @@ impl EditorView {
     }
 
     pub(crate) fn reload_html(self: &Rc<Self>) {
-        if self.buffer.is_modified() {
-            self.refresh_html();
-        } else {
-            self.load();
+        if !(self.loaded.get() && self.buffer.is_modified()) {
+            self.loaded.set(false);
         }
+        self.refresh_html();
     }
 
     pub(super) fn refresh_html(&self) {
@@ -168,10 +170,14 @@ impl EditorView {
         if !html.showing() {
             return;
         }
-        let text = self
-            .buffer
-            .text(&self.buffer.start_iter(), &self.buffer.end_iter(), true);
-        let base = gio::File::for_path(&self.path).uri();
-        html.web.load_html(&text, Some(base.as_str()));
+        let uri = gio::File::for_path(&self.path).uri();
+        if self.loaded.get() && self.buffer.is_modified() {
+            let text = self
+                .buffer
+                .text(&self.buffer.start_iter(), &self.buffer.end_iter(), true);
+            html.web.load_html(&text, Some(uri.as_str()));
+        } else {
+            html.web.load_uri(uri.as_str());
+        }
     }
 }
