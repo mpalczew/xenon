@@ -170,10 +170,7 @@ impl EditorView {
         let scroll = self.scroller.vadjustment().value();
         // The loader deletes every mark; the Vim input method keeps its own and
         // would delete them again, so it starts over on the new text.
-        let vim = self.vim.borrow().is_some();
-        if vim {
-            self.detach_vim();
-        }
+        self.detach_vim();
         self.buffer.set_highlight_syntax(false);
         self.buffer.set_language(None);
         self.view.set_buffer(Some(&gtk::TextBuffer::new(None)));
@@ -202,9 +199,9 @@ impl EditorView {
             this.loading.set(result.is_err());
             if result.is_ok() {
                 this.loaded.set(true);
-                if let Some(app) = this.app.upgrade() {
-                    this.restyle(&app);
-                }
+            }
+            if let Some(app) = this.app.upgrade() {
+                this.restyle(&app);
             }
             if let Some(prose) = &this.prose {
                 prose.refit_column();
@@ -214,9 +211,6 @@ impl EditorView {
                 .iter_at_line_offset(line, col)
                 .unwrap_or_else(|| this.buffer.end_iter());
             this.buffer.place_cursor(&at);
-            if vim && this.vim.borrow().is_none() {
-                this.attach_vim();
-            }
             this.bar.set_revealed(false);
             if result.is_ok() {
                 this.refresh_html();
