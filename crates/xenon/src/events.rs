@@ -177,12 +177,15 @@ impl App {
             self.launch(&gio::File::for_path(path).uri());
             return;
         }
-        if self.model.borrow().active() != Some(ws) {
-            self.activate_workspace(ws);
-        }
+        let is_active = self.model.borrow().active() == Some(ws);
         if self.model.borrow_mut().open_editor(ws, path).is_some() {
             self.touch_recent(ws, path);
-            self.changed(ws);
+            if is_active {
+                self.changed(ws);
+            } else {
+                self.sync(ws);
+                self.save_session(ws);
+            }
         }
     }
 }

@@ -207,7 +207,9 @@ impl EditorView {
         let view = self.view.clone();
         glib::idle_add_local_once(move || {
             view.scroll_to_mark(&mark, 0.1, true, 0.0, 0.3);
-            view.grab_focus();
+            if view.is_mapped() {
+                view.grab_focus();
+            }
         });
     }
 

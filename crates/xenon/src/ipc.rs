@@ -32,6 +32,7 @@ impl App {
         self: &Rc<Self>,
         req: IpcRequest,
     ) -> Result<Option<String>, String> {
+        let mut present = true;
         let result = match req {
             IpcRequest::Pair => return self.pair_text().map(Some),
             IpcRequest::Quit { end } => {
@@ -43,21 +44,29 @@ impl App {
                 return Ok(None);
             }
             IpcRequest::Open { paths } => {
+                present = false;
                 for path in paths {
-                    let _ = self.open_path(OpenFileSpec {
+                    if let Ok(active) = self.open_path(OpenFileSpec {
                         path,
                         line: None,
                         column: None,
                         workspace: None,
-                    });
+                    }) {
+                        present |= active;
+                    }
                 }
                 Ok(None)
             }
-            IpcRequest::OpenFile(spec) => self.open_path(spec).map(|()| None),
+            IpcRequest::OpenFile(spec) => {
+                present = self.open_path(spec)?;
+                Ok(None)
+            }
             IpcRequest::Activate => Ok(None),
             IpcRequest::CloseWorkspace { workspace } => return self.close_from_phone(workspace),
         };
-        self.win.present();
+        if present {
+            self.win.present();
+        }
         result
     }
 
@@ -74,7 +83,7 @@ impl App {
         Ok(None)
     }
 
-    fn open_path(self: &Rc<Self>, spec: OpenFileSpec) -> Result<(), String> {
+    fn open_path(self: &Rc<Self>, spec: OpenFileSpec) -> Result<bool, String> {
         let named = match &spec.workspace {
             Some(key) => Some(
                 self.model
@@ -88,7 +97,7 @@ impl App {
         let path: PathBuf = spec.path.canonicalize().unwrap_or(spec.path);
         if path.is_dir() {
             self.open_workspace(&path);
-            return Ok(());
+            return Ok(true);
         }
         if !path.is_file() {
             return Err(format!("not a file or folder: {}", path.display()));
@@ -100,13 +109,16 @@ impl App {
                 model.registry.route_file(&path, model.active())
             }
         };
-        match route {
-            FileRoute::Workspace(id) => self.activate_workspace(id),
-            FileRoute::NewWorkspace(root) => self.open_workspace(&root),
-            FileRoute::Current => {}
-        }
-        let active = self.model.borrow().active();
-        if let Some(ws) = active {
+        let target = match route {
+            FileRoute::Workspace(id) => Some(id),
+            FileRoute::NewWorkspace(root) => {
+                self.open_workspace(&root);
+                self.model.borrow().active()
+            }
+            FileRoute::Current => self.model.borrow().active(),
+        };
+        let is_active = target.is_some() && target == self.model.borrow().active();
+        if let Some(ws) = target {
             self.aim_pane(ws);
             self.open_file_at(
                 ws,
@@ -115,7 +127,7 @@ impl App {
                 spec.column.unwrap_or(1),
             );
         }
-        Ok(())
+        Ok(is_active)
     }
 
     fn aim_pane(&self, ws: WorkspaceId) {

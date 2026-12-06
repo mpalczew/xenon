@@ -214,9 +214,6 @@ impl EditorView {
                 .iter_at_line_offset(line, col)
                 .unwrap_or_else(|| this.buffer.end_iter());
             this.buffer.place_cursor(&at);
-            if vim {
-                this.attach_vim();
-            }
             this.bar.set_revealed(false);
             if result.is_ok() {
                 this.refresh_html();

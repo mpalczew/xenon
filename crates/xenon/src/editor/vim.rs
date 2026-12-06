@@ -8,6 +8,7 @@ use super::EditorView;
 
 impl EditorView {
     pub(super) fn attach_vim(self: &Rc<Self>) {
+        self.detach_vim();
         let vim = sourceview::VimIMContext::new();
         vim.set_client_widget(Some(&self.view));
         let keys = gtk::EventControllerKey::new();
