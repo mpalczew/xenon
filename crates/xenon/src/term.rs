@@ -23,6 +23,7 @@ pub(crate) struct TermView {
     claimed: Cell<Option<(i64, i64)>>,
     /// A replay turned focus reporting on; VTE answers with a focus report to drop.
     skip_focus: Cell<bool>,
+    scroll_phase: Cell<&'static str>,
 }
 
 fn parse(color: &str) -> gdk::RGBA {
@@ -71,7 +72,9 @@ impl TermView {
             pinned: Cell::new(false),
             claimed: Cell::new(None),
             skip_focus: Cell::new(false),
+            scroll_phase: Cell::new("idle"),
         });
+        install_scroll_log(&scroller, &view);
         crate::links::install(app, &view, ws, tab);
         crate::term_menu::install(&view);
         connect_signals(app, &view);
@@ -129,8 +132,10 @@ impl TermView {
     }
 
     pub(crate) fn follow(&self, size: Size) {
+        let prev_phase = self.scroll_phase.replace("follow");
         let (cols, rows) = (i64::from(size.cols()), i64::from(size.rows()));
         self.term.set_size(cols, rows);
+        self.scroll_phase.set(prev_phase);
         let held = self.claimed.get().is_none_or(|own| own != (cols, rows));
         self.pinned.set(held);
         self.term.set_hexpand(!held);
@@ -148,7 +153,9 @@ impl TermView {
         if bytes.windows(8).any(|w| w == b"\x1b[?1004h") {
             self.skip_focus.set(true);
         }
+        let prev_phase = self.scroll_phase.replace("feed");
         self.term.feed(bytes);
+        self.scroll_phase.set(prev_phase);
     }
 
     fn is_replay_focus_report(&self, text: &str) -> bool {
@@ -172,6 +179,27 @@ pub(crate) fn key_bytes(key: gdk::Key, state: gdk::ModifierType) -> Option<&'sta
     let plain = state & gtk::accelerator_get_default_mod_mask();
     (plain == gdk::ModifierType::SHIFT_MASK && matches!(key, gdk::Key::Return | gdk::Key::KP_Enter))
         .then_some(b"\n")
+}
+
+fn install_scroll_log(scroller: &gtk::ScrolledWindow, view: &Rc<TermView>) {
+    let weak = Rc::downgrade(view);
+    let prev = Cell::new(0.0_f64);
+    scroller.vadjustment().connect_value_changed(move |adj| {
+        let val = adj.value();
+        let prev_val = prev.replace(val);
+        let max = (adj.upper() - adj.page_size()).max(0.0);
+        if max > 20.0 && val >= max - 1.0 && prev_val < max - 20.0
+            && let Some(view) = weak.upgrade()
+        {
+            eprintln!(
+                "[term-scroll] snap id={} phase={} prev={prev_val:.1} val={val:.1} max={max:.1} upper={:.1} page={:.1}",
+                view.id,
+                view.scroll_phase.get(),
+                adj.upper(),
+                adj.page_size(),
+            );
+        }
+    });
 }
 
 fn connect_signals(app: &Rc<App>, view: &Rc<TermView>) {
