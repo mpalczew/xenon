@@ -2,11 +2,10 @@
 
 ## Problem
 
-A pane tab that shows a WebKit page, mainly a local dev app. The UX is settled
-(`.scratch/mock-web-tab/`): back and forward buttons, an address entry with load
-progress and an Open in Browser icon, the page title as the tab label, and libadwaita's
-tab spinner. The commands are a new Open URL (header globe button) and the existing Open
-in Browser, extended to web tabs.
+A pane tab that shows a WebKit page, mainly a local dev app. The UX is settled: back and
+forward buttons, an address entry with load progress and an Open in Browser icon, the
+page title as the tab label, and libadwaita's tab spinner. The commands are a new Open
+URL (header globe button) and the existing Open in Browser, extended to web tabs.
 
 The shape isn't obvious because the WebView navigates on its own (link clicks,
 redirects, `pushState`), yet the URI is also needed without a widget: for the saved
