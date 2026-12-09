@@ -181,6 +181,7 @@ pub(crate) fn body(app: &Rc<App>, ws: WorkspaceId, tab: TabId, uri: Option<&str>
     });
 
     if let Some(uri) = uri {
+        root.set_focus_child(Some(&web));
         web.load_uri(uri);
     }
     root.upcast()

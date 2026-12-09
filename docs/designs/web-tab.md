@@ -63,18 +63,18 @@ calls `load_uri` and never touches the model.
 plus `App::open_url` and the private `App::web_page`. Everything inside uses platform
 wiring:
 
-| Need                   | Mechanism                                                                                                                                                                              |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Entry shows the URI    | `bind_property("uri" → "text")`                                                                                                                                                        |
-| Progress               | `estimated-load-progress` → `progress-fraction` (1.0 → 0)                                                                                                                              |
-| Open in Browser icon   | `uri` → `secondary-icon-name` (hidden when `None`); `icon-press` → `app.launch`                                                                                                        |
-| Typed address          | pure `typed_uri`: `""` → None, no scheme → `http://` prefix                                                                                                                            |
-| Back and forward       | a "web" `SimpleActionGroup`; buttons use `set_action_name`; `back_forward_list().connect_changed` enables the actions                                                                  |
-| Alt+Left and Alt+Right | a local `ShortcutController` on the body (capture phase)                                                                                                                               |
-| Spinner                | `is-loading` → `root.ancestor(adw::TabView)` → `page(&root).set_loading`                                                                                                               |
-| `target=_blank`        | `connect_create` sends the URI to `app.launch` and returns no view                                                                                                                     |
-| Cookies                | `WebView::new()`, the default persistent session                                                                                                                                       |
-| Focus                  | `focus_terminal` calls `body.child_focus(TabForward)`. GTK remembers the focus child; the buttons aren't focusable, so a new tab focuses the entry and a restored tab focuses the page |
+| Need                   | Mechanism                                                                                                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entry shows the URI    | `bind_property("uri" → "text")`                                                                                                                                                                         |
+| Progress               | `estimated-load-progress` → `progress-fraction` (1.0 → 0)                                                                                                                                               |
+| Open in Browser icon   | `uri` → `secondary-icon-name` (hidden when `None`); `icon-press` → `app.launch`                                                                                                                         |
+| Typed address          | pure `typed_uri`: `""` → None, no scheme → `http://` prefix                                                                                                                                             |
+| Back and forward       | a "web" `SimpleActionGroup`; buttons use `set_action_name`; `back_forward_list().connect_changed` enables the actions                                                                                   |
+| Alt+Left and Alt+Right | a local `ShortcutController` on the body (capture phase); not app-wide, because an accel would steal Alt+Left/Right from terminals, and Ctrl+Alt+arrows is GNOME workspace switching                    |
+| Spinner                | `is-loading` → `root.ancestor(adw::TabView)` → `page(&root).set_loading`                                                                                                                                |
+| `target=_blank`        | `connect_create` sends the URI to `app.launch` and returns no view                                                                                                                                      |
+| Cookies                | `WebView::new()`, the default persistent session                                                                                                                                                        |
+| Focus                  | `focus_terminal` calls `body.child_focus(TabForward)`. the buttons aren't focusable, so a new tab focuses the entry; with a URI, `body` calls `set_focus_child(web)` so a restored tab focuses the page |
 
 **Non-goals.** A reload button, find in page, zoom, dev tools, gestures, saving history
 or scroll position, and removing duplicate URLs.
