@@ -13,7 +13,8 @@
   observed on iPad (uninvestigated). `docs/designs/ios-client.md`
 - Worklist: desktop list, capture dialog, and phone/iOS views not yet fully tried by
   hand. `docs/designs/workspace-worklist.md`
-- Web tab: new, not yet tried by hand. `docs/designs/web-tab.md`
+- Web tab: new, not yet tried by hand; Alt+Left/Right (WebKit may swallow them) and the
+  spinner after a pane drag are unverified. `docs/designs/web-tab.md`
 - Keyboard: healthy; per-tab zoom not yet tried by hand. `crates/xenon/src/commands.rs`
 - Terminal holders: healthy and in daily use; desktop terminal occasionally snaps back
   to bottom on two-finger scroll up (temporary `[term-scroll]` log active).
