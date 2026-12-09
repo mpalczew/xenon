@@ -135,6 +135,7 @@ impl App {
 
     pub(crate) fn run_opening(self: &Rc<Self>, ws: WorkspaceId, opening: Opening) {
         match opening {
+            Opening::Web(url) => self.open_url(Some(url)),
             Opening::Launch(url) => self.launch(&url),
             Opening::Missing(path) => self.toast(&format!("Not found: {}", path.display())),
             Opening::Reveal(dir) => self.reveal_dir(&dir),

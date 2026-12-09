@@ -21,6 +21,7 @@ pub(crate) enum Link {
 pub(crate) enum Opening {
     Editor(PathBuf, u32),
     Reveal(PathBuf),
+    Web(String),
     Launch(String),
     Default(PathBuf),
     Missing(PathBuf),
@@ -90,6 +91,9 @@ pub(crate) fn opening_for(path: PathBuf, line: Option<u32>) -> Opening {
 
 pub(crate) fn decide(text: &str, cwd: &Path, root: &Path) -> Opening {
     match classify(text, cwd) {
+        Link::Url(url) if url.starts_with("http://") || url.starts_with("https://") => {
+            Opening::Web(url)
+        }
         Link::Url(url) => Opening::Launch(url),
         Link::Path(path, line) if path.exists() => opening_for(path, line),
         Link::Path(path, line) => {

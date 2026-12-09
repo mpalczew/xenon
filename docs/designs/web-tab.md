@@ -55,7 +55,8 @@ calls `load_uri` and never touches the model.
 - `Tab::new(id, kind)` replaces the five copy-pasted struct literals.
 - `Tab::label` for `Web`: the title, else host:port from `glib::Uri`, else the raw URI,
   else "New Tab".
-- `Model::open_web(ws)` always pushes a new tab.
+- `Model::open_web(ws, uri)` always pushes a new tab.
+- Terminal link clicks open a web tab.
 - `Model::set_web_page(ws, tab, uri, title) -> bool`.
 - `Model::active_web_uri()`.
 

@@ -77,8 +77,8 @@ impl Model {
         self.push_tab(ws, |id| Tab::new(id, TabKind::Editor { path }))
     }
 
-    pub(crate) fn open_web(&mut self, ws: WorkspaceId) -> Option<TabId> {
-        self.push_tab(ws, |id| Tab::new(id, TabKind::Web { uri: None }))
+    pub(crate) fn open_web(&mut self, ws: WorkspaceId, uri: Option<String>) -> Option<TabId> {
+        self.push_tab(ws, |id| Tab::new(id, TabKind::Web { uri }))
     }
 
     pub(crate) fn set_web_page(

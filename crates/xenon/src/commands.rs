@@ -136,7 +136,7 @@ commands! {
     },
     OpenUrl = "open-url" => Spec {
         label: "Open URL", icon: "web-browser-symbolic", keys: &["<Control><Shift>l"],
-        ..Spec::run(|a| a.open_url())
+        ..Spec::run(|a| a.open_url(None))
     },
     OpenInBrowser = "open-in-browser" => Spec {
         label: "Open in Browser", keys: &["<Control><Alt>o"],
