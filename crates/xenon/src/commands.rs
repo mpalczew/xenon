@@ -136,7 +136,12 @@ commands! {
     },
     OpenUrl = "open-url" => Spec {
         label: "Open URL", icon: "web-browser-symbolic", keys: &["<Control><Shift>l"],
-        ..Spec::run(|a| a.open_url(None))
+        ..Spec::run(|a| {
+            let ws = a.model.borrow().active();
+            if let Some(ws) = ws {
+                a.open_url(ws, None);
+            }
+        })
     },
     OpenInBrowser = "open-in-browser" => Spec {
         label: "Open in Browser", keys: &["<Control><Alt>o"],
@@ -324,7 +329,8 @@ commands! {
     OpenPathEditor = "open-path-editor" => Spec {
         label: "Open in Editor", palette: false,
         ..Spec::path(|a, path| {
-            if let Some(ws) = a.model.borrow().active() {
+            let ws = a.model.borrow().active();
+            if let Some(ws) = ws {
                 a.open_editor(ws, path);
             }
         })

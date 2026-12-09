@@ -188,10 +188,7 @@ pub(crate) fn body(app: &Rc<App>, ws: WorkspaceId, tab: TabId, uri: Option<&str>
 }
 
 impl App {
-    pub(crate) fn open_url(self: &Rc<Self>, uri: Option<String>) {
-        let Some(ws) = self.model.borrow().active() else {
-            return;
-        };
+    pub(crate) fn open_url(self: &Rc<Self>, ws: WorkspaceId, uri: Option<String>) {
         self.model.borrow_mut().open_web(ws, uri);
         self.changed(ws);
     }
