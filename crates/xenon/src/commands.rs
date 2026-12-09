@@ -134,6 +134,10 @@ commands! {
         palette: false,
         ..Spec::run(|a| a.answer_folder_tasks(false))
     },
+    OpenUrl = "open-url" => Spec {
+        label: "Open URL", icon: "web-browser-symbolic", keys: &["<Control><Shift>l"],
+        ..Spec::run(|a| a.open_url())
+    },
     OpenInBrowser = "open-in-browser" => Spec {
         label: "Open in Browser", keys: &["<Control><Alt>o"],
         ..Spec::run(|a| a.open_in_browser())

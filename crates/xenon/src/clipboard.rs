@@ -47,11 +47,14 @@ impl App {
     }
 
     pub(crate) fn open_in_browser(self: &Rc<Self>) {
+        if let Some(uri) = self.model.borrow().active_web_uri() {
+            return self.launch(&uri);
+        }
         match self.current_editor() {
             Some(editor) if crate::editor::is_html(&editor.path) => {
                 self.open_file(&editor.path);
             }
-            _ => self.toast("Open an HTML file first"),
+            _ => self.toast("Open a web page or HTML file first"),
         }
     }
 

@@ -19,7 +19,7 @@ impl Model {
     }
 
     pub(crate) fn new_terminal(&mut self, ws: WorkspaceId) -> Option<TabId> {
-        self.push_tab(ws, Tab::terminal)
+        self.push_tab(ws, |id| Tab::new(id, TabKind::Terminal))
     }
 
     pub(super) fn push_tab(
@@ -74,15 +74,31 @@ impl Model {
             return Some(id);
         }
         let path = path.to_path_buf();
-        self.push_tab(ws, |id| Tab {
-            id,
-            kind: TabKind::Editor { path },
-            term: None,
-            title: String::new(),
-            exited: None,
-            modified: false,
-            phone_device: None,
-        })
+        self.push_tab(ws, |id| Tab::new(id, TabKind::Editor { path }))
+    }
+
+    pub(crate) fn open_web(&mut self, ws: WorkspaceId) -> Option<TabId> {
+        self.push_tab(ws, |id| Tab::new(id, TabKind::Web { uri: None }))
+    }
+
+    pub(crate) fn set_web_page(
+        &mut self,
+        ws: WorkspaceId,
+        tab: TabId,
+        uri: Option<String>,
+        title: String,
+    ) -> bool {
+        let Some(tab) = self.tab_mut(ws, tab) else {
+            return false;
+        };
+        tab.title = title;
+        match &mut tab.kind {
+            TabKind::Web { uri: current } if *current != uri => {
+                *current = uri;
+                true
+            }
+            _ => false,
+        }
     }
 
     pub(crate) fn open_diff(&mut self, ws: WorkspaceId, path: &str) -> Option<(TabId, bool)> {
@@ -95,15 +111,7 @@ impl Model {
             return Some((id, false));
         }
         let path = path.to_string();
-        let id = self.push_tab(ws, |id| Tab {
-            id,
-            kind: TabKind::Diff { path },
-            term: None,
-            title: String::new(),
-            exited: None,
-            modified: false,
-            phone_device: None,
-        })?;
+        let id = self.push_tab(ws, |id| Tab::new(id, TabKind::Diff { path }))?;
         Some((id, true))
     }
 

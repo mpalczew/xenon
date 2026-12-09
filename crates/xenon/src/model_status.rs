@@ -12,6 +12,21 @@ impl Model {
         matches!(tab.kind, TabKind::Editor { .. }).then_some((ws, tab.id))
     }
 
+    pub(crate) fn active_web_uri(&self) -> Option<String> {
+        let ws = self.active()?;
+        match &self
+            .spaces
+            .get(&ws)?
+            .content
+            .focused_leaf()?
+            .active_tab()?
+            .kind
+        {
+            TabKind::Web { uri } => uri.clone(),
+            _ => None,
+        }
+    }
+
     pub(crate) fn active_editor_dirty(&self) -> bool {
         self.active_editor_key()
             .and_then(|(ws, tab)| self.tab(ws, tab))

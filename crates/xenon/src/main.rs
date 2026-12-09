@@ -58,6 +58,7 @@ mod term;
 mod term_events;
 mod term_menu;
 mod theme;
+mod web;
 mod window;
 mod worklist;
 mod workspaces;

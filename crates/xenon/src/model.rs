@@ -12,6 +12,7 @@ pub(crate) enum TabKind {
     Terminal,
     Diff { path: String },
     Editor { path: PathBuf },
+    Web { uri: Option<String> },
 }
 
 #[derive(Clone)]
@@ -32,12 +33,16 @@ impl PaneTab for Tab {
 }
 
 impl Tab {
-    pub(crate) fn terminal(id: TabId) -> Self {
+    pub(crate) fn new(id: TabId, kind: TabKind) -> Self {
+        let title = match kind {
+            TabKind::Terminal => "terminal".into(),
+            _ => String::new(),
+        };
         Self {
             id,
-            kind: TabKind::Terminal,
+            kind,
             term: None,
-            title: "terminal".into(),
+            title,
             exited: None,
             modified: false,
             phone_device: None,
@@ -64,6 +69,15 @@ impl Tab {
                 }
             }
             TabKind::Diff { path } => path.rsplit('/').next().unwrap_or(path).to_string(),
+            TabKind::Web { uri } => {
+                if !self.title.is_empty() {
+                    return self.title.clone();
+                }
+                match uri {
+                    Some(uri) => host_port(uri).unwrap_or_else(|| uri.clone()),
+                    None => "New Tab".into(),
+                }
+            }
         }
     }
 
@@ -84,8 +98,21 @@ impl Tab {
                 cursor: Default::default(),
                 scroll_top: 0,
             }),
+            TabKind::Web { uri } => Some(TabState::Web {
+                id: self.id,
+                uri: uri.clone(),
+            }),
         }
     }
+}
+
+fn host_port(uri: &str) -> Option<String> {
+    let parsed = gtk::glib::Uri::parse(uri, gtk::glib::UriFlags::NONE).ok()?;
+    let host = parsed.host()?;
+    Some(match parsed.port() {
+        port if port > 0 => format!("{host}:{port}"),
+        _ => host.to_string(),
+    })
 }
 
 pub(crate) struct Space {
@@ -275,28 +302,17 @@ fn live_node(node: &PaneNode) -> PaneTree<Tab> {
                 .iter()
                 .map(|state| match state {
                     TabState::Terminal { id, term, .. } => {
-                        let mut tab = Tab::terminal(*id);
+                        let mut tab = Tab::new(*id, TabKind::Terminal);
                         tab.term = *term;
                         tab
                     }
-                    TabState::Diff { id, path } => Tab {
-                        id: *id,
-                        kind: TabKind::Diff { path: path.clone() },
-                        term: None,
-                        title: String::new(),
-                        exited: None,
-                        modified: false,
-                        phone_device: None,
-                    },
-                    TabState::Editor { id, path, .. } => Tab {
-                        id: *id,
-                        kind: TabKind::Editor { path: path.clone() },
-                        term: None,
-                        title: String::new(),
-                        exited: None,
-                        modified: false,
-                        phone_device: None,
-                    },
+                    TabState::Diff { id, path } => {
+                        Tab::new(*id, TabKind::Diff { path: path.clone() })
+                    }
+                    TabState::Editor { id, path, .. } => {
+                        Tab::new(*id, TabKind::Editor { path: path.clone() })
+                    }
+                    TabState::Web { id, uri } => Tab::new(*id, TabKind::Web { uri: uri.clone() }),
                 })
                 .collect();
             let active = leaf.active.min(tabs.len().saturating_sub(1));

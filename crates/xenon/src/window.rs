@@ -77,7 +77,7 @@ fn header(app: &Rc<App>, title: &adw::WindowTitle, menu: &gtk::MenuButton) -> ad
         bar.pack_start(&button(cmd));
     }
     bar.pack_end(&app.save_button);
-    for cmd in [Cmd::RunTask, Cmd::OpenWorklist] {
+    for cmd in [Cmd::RunTask, Cmd::OpenWorklist, Cmd::OpenUrl] {
         bar.pack_end(&button(cmd));
     }
     bar

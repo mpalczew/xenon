@@ -68,6 +68,11 @@ pub enum TabState {
         id: TabId,
         path: String,
     },
+    Web {
+        id: TabId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        uri: Option<String>,
+    },
 }
 
 fn default_cwd() -> PathBuf {

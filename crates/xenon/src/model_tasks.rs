@@ -1,6 +1,6 @@
 use xenon_core::{TabId, TermId, WorkspaceId};
 
-use crate::model::{Model, Tab};
+use crate::model::{Model, Tab, TabKind};
 
 impl Model {
     fn push_background_tab(
@@ -26,7 +26,7 @@ impl Model {
         select: bool,
     ) -> Option<TabId> {
         self.push_background_tab(ws, select, |id| {
-            let mut tab = Tab::terminal(id);
+            let mut tab = Tab::new(id, TabKind::Terminal);
             tab.title = label.to_string();
             tab
         })
@@ -34,7 +34,7 @@ impl Model {
 
     pub(crate) fn adopt_terminal(&mut self, ws: WorkspaceId, term: TermId) -> Option<TabId> {
         self.push_background_tab(ws, false, |id| {
-            let mut tab = Tab::terminal(id);
+            let mut tab = Tab::new(id, TabKind::Terminal);
             tab.term = Some(term);
             tab
         })

@@ -217,6 +217,7 @@ impl App {
                     self.editors.borrow_mut().insert(key, editor);
                     root
                 }
+                TabKind::Web { uri } => crate::web::body(self, ws, tab.id, uri.as_deref()),
                 TabKind::Diff { path } => {
                     let file = self
                         .git
@@ -267,6 +268,7 @@ impl App {
         match &tab.kind {
             TabKind::Editor { path } => Some(path.display().to_string()),
             TabKind::Diff { path } => Some(rec.root.join(path).display().to_string()),
+            TabKind::Web { uri } => uri.clone(),
             TabKind::Terminal => self
                 .term_view(ws, tab.id)
                 .map(|v| v.live_cwd().display().to_string()),

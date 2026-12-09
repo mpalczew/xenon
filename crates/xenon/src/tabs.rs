@@ -45,6 +45,8 @@ impl App {
                 body.grab_focus();
             } else if let Some(diff) = app.diffs.borrow().get(&key).cloned() {
                 diff.focus();
+            } else if let Some(body) = app.bodies.borrow().get(&key).map(|b| b.widget.clone()) {
+                body.child_focus(gtk::DirectionType::TabForward);
             }
         });
     }
