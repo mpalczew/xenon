@@ -29,6 +29,11 @@ listbox.xworkspaces > row.xdragging { opacity: 0.45; }
 .xgit-tab.xstaged { color: @accent_color; }
 .xgit-tab.xdirty { color: @warning_color; }
 .xgit-tab.xconflict { color: @error_color; }
+.xai-sec { padding: 8px 4px 2px; }
+.xai-global-toggle { border-top: 1px solid @borders; margin-top: 4px; }
+.xai-title { font-weight: 600; }
+.xai-path { font-size: 11px; }
+.xai-cmd { min-height: 22px; padding: 0 6px; font-size: 11px; color: @accent_color; }
 ";
 
 pub(crate) fn scheme(dark: bool) -> Option<sourceview::StyleScheme> {

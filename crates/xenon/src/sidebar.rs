@@ -7,6 +7,7 @@ use xenon_core::{WorkspaceDot, WorkspaceId};
 use xenon_git::status::{DirtState, GitStatus};
 pub(crate) use xenon_store::SidebarPage;
 
+use crate::ai::AiView;
 use crate::app::{App, defer};
 use crate::commands::Cmd;
 use crate::files::FilesView;
@@ -14,7 +15,7 @@ use crate::git::GitHub;
 use crate::git_section::GitView;
 use crate::model::Model;
 use crate::pane::set_class;
-use crate::sidebar_ui::{DiffBar, Row};
+use crate::sidebar_ui::{DiffBar, Row, build_switcher};
 
 struct WsRow {
     id: WorkspaceId,
@@ -30,6 +31,7 @@ pub(crate) struct Sidebar {
     pub header: adw::HeaderBar,
     pub files: Rc<FilesView>,
     pub git: Rc<GitView>,
+    pub ai: Rc<AiView>,
     pub git_page: adw::ViewStackPage,
     git_btn: gtk::ToggleButton,
     git_bar: DiffBar,
@@ -96,6 +98,7 @@ impl Sidebar {
 
         let files = FilesView::new(app.clone());
         let git = GitView::new(app.clone());
+        let ai = AiView::new(app.clone());
         let stack = adw::ViewStack::new();
         stack.set_vexpand(true);
         stack.add_titled_with_icon(
@@ -107,8 +110,24 @@ impl Sidebar {
         stack.add_titled_with_icon(&files.root, Some("files"), "Files", "folder-symbolic");
         let git_page =
             stack.add_titled_with_icon(&git.root, Some("git"), "Git", "xenon-git-symbolic");
+        stack.add_titled_with_icon(&ai.root, Some("ai"), "AI", "starred-symbolic");
         let git_bar = DiffBar::new(18, 2);
         let (switcher, git_btn) = build_switcher(&stack, &git_page, &git_bar);
+        let weak_ai = Rc::downgrade(&ai);
+        let weak_stack = stack.downgrade();
+        stack.connect_visible_child_name_notify(move |_| {
+            let weak_stack = weak_stack.clone();
+            defer(&weak_ai, move |ai| {
+                if weak_stack
+                    .upgrade()
+                    .and_then(|s| s.visible_child_name())
+                    .as_deref()
+                    == Some("ai")
+                {
+                    ai.refresh();
+                }
+            });
+        });
         let header = adw::HeaderBar::new();
         header.set_title_widget(Some(&switcher));
         header.set_show_end_title_buttons(false);
@@ -121,6 +140,7 @@ impl Sidebar {
             header,
             files,
             git,
+            ai,
             git_page,
             git_btn,
             git_bar,
@@ -137,6 +157,7 @@ impl Sidebar {
             SidebarPage::Workspaces => ("workspaces", true),
             SidebarPage::Files => ("files", true),
             SidebarPage::Git => ("git", self.git_page.is_visible()),
+            SidebarPage::Ai => ("ai", true),
         };
         if visible {
             self.stack.set_visible_child_name(name);
@@ -147,6 +168,7 @@ impl Sidebar {
         match self.stack.visible_child_name().as_deref() {
             Some("git") => SidebarPage::Git,
             Some("files") => SidebarPage::Files,
+            Some("ai") => SidebarPage::Ai,
             _ => SidebarPage::Workspaces,
         }
     }
@@ -349,79 +371,6 @@ impl Sidebar {
     }
 }
 
-fn build_switcher(
-    stack: &adw::ViewStack,
-    git_page: &adw::ViewStackPage,
-    git_bar: &DiffBar,
-) -> (gtk::Box, gtk::ToggleButton) {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-    let specs = [
-        ("workspaces", "Workspaces", "view-grid-symbolic"),
-        ("files", "Files", "folder-symbolic"),
-        ("git", "Git", "xenon-git-symbolic"),
-    ];
-    let mut buttons: Vec<(&'static str, gtk::ToggleButton)> = Vec::new();
-    for (name, title, icon) in specs {
-        let btn = gtk::ToggleButton::new();
-        btn.add_css_class("flat");
-        btn.set_tooltip_text(Some(title));
-        let img = gtk::Image::from_icon_name(icon);
-        if name == "git" {
-            btn.add_css_class("xgit-tab");
-            let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
-            col.set_valign(gtk::Align::Center);
-            col.append(&img);
-            col.append(&git_bar.root);
-            btn.set_child(Some(&col));
-        } else {
-            btn.set_child(Some(&img));
-        }
-        if let Some((_, first)) = buttons.first() {
-            btn.set_group(Some(first));
-        }
-        let weak_stack = stack.downgrade();
-        btn.connect_toggled(move |b| {
-            if b.is_active()
-                && let Some(s) = weak_stack.upgrade()
-                // sync: skip redundant switch when sync() activates the button
-                && s.visible_child_name().as_deref() != Some(name)
-            {
-                // sync: user toggle switches stack immediately without idle races
-                s.set_visible_child_name(name);
-            }
-        });
-        row.append(&btn);
-        buttons.push((name, btn));
-    }
-    let git_btn = buttons[2].1.clone();
-    git_btn.set_visible(git_page.is_visible());
-    let weak_git = git_btn.downgrade();
-    git_page.connect_visible_notify(move |p| {
-        if let Some(btn) = weak_git.upgrade() {
-            // sync: visibility only, does not mutate stack selection
-            btn.set_visible(p.is_visible());
-        }
-    });
-    let weak_btns: Vec<_> = buttons
-        .iter()
-        .map(|(name, btn)| (*name, btn.downgrade()))
-        .collect();
-    let sync = move |s: &adw::ViewStack| {
-        let cur = s.visible_child_name();
-        for (name, weak) in &weak_btns {
-            if cur.as_deref() == Some(*name)
-                && let Some(btn) = weak.upgrade()
-                && !btn.is_active()
-            {
-                btn.set_active(true);
-            }
-        }
-    };
-    sync(stack);
-    stack.connect_visible_child_name_notify(sync);
-    (row, git_btn)
-}
-
 fn paint_row_git(r: &WsRow, status: Option<&GitStatus>) {
     let Some(status) = status else {
         r.tick.set_visible(false);
@@ -469,6 +418,7 @@ impl App {
         match self.sidebar.page() {
             SidebarPage::Files => self.sidebar.files.focus(),
             SidebarPage::Git => self.sidebar.git.focus(),
+            SidebarPage::Ai => self.sidebar.ai.focus(),
             SidebarPage::Workspaces => {
                 let model = self.model.borrow();
                 let active = model.active();

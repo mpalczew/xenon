@@ -4,6 +4,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::{gio, glib};
 
+mod ai;
 mod app;
 mod builds;
 mod clipboard;

@@ -18,6 +18,7 @@ pub enum SidebarPage {
     Workspaces,
     Files,
     Git,
+    Ai,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

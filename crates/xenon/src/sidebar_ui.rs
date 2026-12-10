@@ -191,3 +191,77 @@ pub(crate) fn struck(label: &gtk::Label, on: bool) {
     }
     label.set_attributes(Some(&attrs));
 }
+
+pub(crate) fn build_switcher(
+    stack: &adw::ViewStack,
+    git_page: &adw::ViewStackPage,
+    git_bar: &DiffBar,
+) -> (gtk::Box, gtk::ToggleButton) {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    let specs = [
+        ("workspaces", "Workspaces", "view-grid-symbolic"),
+        ("files", "Files", "folder-symbolic"),
+        ("git", "Git", "xenon-git-symbolic"),
+        ("ai", "AI", "starred-symbolic"),
+    ];
+    let mut buttons: Vec<(&'static str, gtk::ToggleButton)> = Vec::new();
+    for (name, title, icon) in specs {
+        let btn = gtk::ToggleButton::new();
+        btn.add_css_class("flat");
+        btn.set_tooltip_text(Some(title));
+        let img = gtk::Image::from_icon_name(icon);
+        if name == "git" {
+            btn.add_css_class("xgit-tab");
+            let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            col.set_valign(gtk::Align::Center);
+            col.append(&img);
+            col.append(&git_bar.root);
+            btn.set_child(Some(&col));
+        } else {
+            btn.set_child(Some(&img));
+        }
+        if let Some((_, first)) = buttons.first() {
+            btn.set_group(Some(first));
+        }
+        let weak_stack = stack.downgrade();
+        btn.connect_toggled(move |b| {
+            if b.is_active()
+                && let Some(s) = weak_stack.upgrade()
+                // sync: skip redundant switch when sync() activates the button
+                && s.visible_child_name().as_deref() != Some(name)
+            {
+                // sync: user toggle switches stack immediately without idle races
+                s.set_visible_child_name(name);
+            }
+        });
+        row.append(&btn);
+        buttons.push((name, btn));
+    }
+    let git_btn = buttons[2].1.clone();
+    git_btn.set_visible(git_page.is_visible());
+    let weak_git = git_btn.downgrade();
+    git_page.connect_visible_notify(move |p| {
+        if let Some(btn) = weak_git.upgrade() {
+            // sync: visibility only, does not mutate stack selection
+            btn.set_visible(p.is_visible());
+        }
+    });
+    let weak_btns: Vec<_> = buttons
+        .iter()
+        .map(|(name, btn)| (*name, btn.downgrade()))
+        .collect();
+    let sync = move |s: &adw::ViewStack| {
+        let cur = s.visible_child_name();
+        for (name, weak) in &weak_btns {
+            if cur.as_deref() == Some(*name)
+                && let Some(btn) = weak.upgrade()
+                && !btn.is_active()
+            {
+                btn.set_active(true);
+            }
+        }
+    };
+    sync(stack);
+    stack.connect_visible_child_name_notify(sync);
+    (row, git_btn)
+}

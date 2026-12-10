@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use xenon_core::{Registry, SessionState, WorkspaceId};
 
+mod ai;
 mod cli;
 mod ipc;
 mod prose;
@@ -21,6 +22,7 @@ mod settings;
 mod skill;
 mod task_trust;
 mod terminal;
+pub use ai::{AiInventory, AiItem, scan_ai};
 pub use cli::parse_cli;
 pub use ipc::{Handoff, IpcRequest, OpenFileSpec, bind_server, serve_forever, try_handoff_request};
 pub use prose::{

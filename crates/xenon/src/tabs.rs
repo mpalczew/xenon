@@ -2,12 +2,31 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::glib;
+use vte::prelude::*;
 use xenon_core::{PaneId, ParkOutcome, SplitAxis, TabId, WorkspaceId};
 
 use crate::app::App;
 use crate::model_tabs::SplitResult;
 
 impl App {
+    pub(crate) fn insert_terminal_text(self: &Rc<Self>, text: &str) {
+        let target = {
+            let model = self.model.borrow();
+            let ws = model.active();
+            let tab = ws
+                .and_then(|w| model.spaces.get(&w))
+                .and_then(|s| s.content.active_tab())
+                .map(|t| t.id);
+            ws.zip(tab)
+        };
+        if let Some((ws, tab)) = target
+            && let Some(view) = self.term_view(ws, tab)
+        {
+            view.term.feed_child(text.as_bytes());
+            view.term.grab_focus();
+        }
+    }
+
     pub(crate) fn focus_terminal(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         glib::idle_add_local_once(move || {

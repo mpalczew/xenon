@@ -312,6 +312,7 @@ impl App {
                 });
             self.sidebar.files.set_root(Some(root.clone()));
             self.sidebar.files.mark_open(open_file);
+            self.sidebar.ai.set_root(Some(root.clone()));
             let status = self.git.status_of(ws);
             self.sidebar.git.set(
                 Some(ws),
@@ -325,6 +326,7 @@ impl App {
             self.win.set_title(Some(&format!("{name} — Xenon")));
         } else {
             self.sidebar.files.set_root(None);
+            self.sidebar.ai.set_root(None);
             self.sidebar
                 .git
                 .set(None, None, None, std::path::Path::new(""));
