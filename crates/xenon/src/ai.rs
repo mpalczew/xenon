@@ -23,6 +23,7 @@ pub(crate) struct AiView {
     app: Weak<App>,
     root_dir: RefCell<Option<PathBuf>>,
     rows: RefCell<Vec<Entry>>,
+    scanned: Cell<bool>,
     global_open: Cell<bool>,
     inventory: RefCell<AiInventory>,
 }
@@ -57,6 +58,7 @@ impl AiView {
             app,
             root_dir: RefCell::new(None),
             rows: RefCell::default(),
+            scanned: Cell::new(false),
             global_open: Cell::new(false),
             inventory: RefCell::default(),
         });
@@ -90,7 +92,7 @@ impl AiView {
     }
 
     pub(crate) fn set_root(&self, root: Option<PathBuf>) {
-        if *self.root_dir.borrow() == root && !self.rows.borrow().is_empty() {
+        if self.scanned.get() && *self.root_dir.borrow() == root {
             return;
         }
         *self.root_dir.borrow_mut() = root;
@@ -99,7 +101,8 @@ impl AiView {
 
     pub(crate) fn refresh(&self) {
         let next = scan_ai(self.root_dir.borrow().as_deref());
-        if *self.inventory.borrow() == next && !self.rows.borrow().is_empty() {
+        let already = self.scanned.replace(true);
+        if already && *self.inventory.borrow() == next {
             return;
         }
         *self.inventory.borrow_mut() = next;
@@ -133,6 +136,14 @@ impl AiView {
             Some(Err(())) => {
                 self.global_open.set(!self.global_open.get());
                 self.rebuild();
+                let toggle_idx = self
+                    .rows
+                    .borrow()
+                    .iter()
+                    .position(|e| matches!(e, Entry::GlobalToggle));
+                if let Some(row) = toggle_idx.and_then(|i| self.list.row_at_index(i as i32)) {
+                    row.grab_focus();
+                }
             }
             None => {}
         }
