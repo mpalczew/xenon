@@ -158,6 +158,18 @@ impl EditorView {
                 glib::idle_add_local_once(move || this.save());
                 return glib::Propagation::Stop;
             }
+            if ctrl
+                && !alt
+                && !state.contains(gdk::ModifierType::SHIFT_MASK)
+                && matches!(key, gdk::Key::a | gdk::Key::A)
+                && this.view.has_focus()
+            {
+                glib::idle_add_local_once(move || {
+                    let (start, end) = this.buffer.bounds();
+                    this.buffer.select_range(&start, &end);
+                });
+                return glib::Propagation::Stop;
+            }
             let handled = match key {
                 gdk::Key::_1 if alt => this.set_mode(MarkdownMode::Prose),
                 gdk::Key::_3 if alt => this.set_mode(MarkdownMode::Source),
