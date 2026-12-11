@@ -28,12 +28,12 @@ pub use network::normalize_hostname;
 pub(crate) use network::{Reachability, base_url, pairing_url};
 
 pub(crate) use protocol::{
-    AppearanceWire, ClientMsg, ClosedReason, CursorShapeWire, CursorWire, Dot, FileConflictReason,
-    FileConflictWire, FileDocumentWire, FileEntryKind, FileEntryWire, FileGitStatus, FileListWire,
-    FileOpRequest, NamedKey, PairResponse, Secret, ServerMsg, TaskInfo, TaskInputKind,
-    TaskOptionWire, TerminalInfo, ThemeWire, WorklistEdit, WorklistGroup, WorklistInfo,
-    WorklistItem, WorkspaceInfo, WriteFileRequest, WriteFileResponse, WritePrecondition,
-    style_flags,
+    AiInventoryWire, AiItemWire, AppearanceWire, ClientMsg, ClosedReason, CursorShapeWire,
+    CursorWire, Dot, FileConflictReason, FileConflictWire, FileDocumentWire, FileEntryKind,
+    FileEntryWire, FileGitStatus, FileListWire, FileOpRequest, NamedKey, PairResponse, Secret,
+    ServerMsg, TaskInfo, TaskInputKind, TaskOptionWire, TerminalInfo, ThemeWire, WorklistEdit,
+    WorklistGroup, WorklistInfo, WorklistItem, WorkspaceInfo, WriteFileRequest, WriteFileResponse,
+    WritePrecondition, style_flags,
 };
 pub(crate) use server::{RemoteServer, StartError};
 pub(crate) use status::device_rows;

@@ -17,6 +17,7 @@ struct RootShellView: View {
     private enum SidebarPage: Hashable {
         case workspaces
         case files
+        case ai
     }
 
     @State private var selectedWorkspaceID: WorkspaceID?
@@ -237,8 +238,15 @@ struct RootShellView: View {
 
             if activeWorkspace != nil {
                 Picker("Sidebar", selection: $sidebarPage) {
-                    Text("Workspaces").tag(SidebarPage.workspaces)
-                    Text("Files").tag(SidebarPage.files)
+                    Image(systemName: "square.grid.2x2")
+                        .accessibilityLabel("Workspaces")
+                        .tag(SidebarPage.workspaces)
+                    Image(systemName: "folder")
+                        .accessibilityLabel("Files")
+                        .tag(SidebarPage.files)
+                    Image(systemName: "sparkles")
+                        .accessibilityLabel("AI")
+                        .tag(SidebarPage.ai)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -255,6 +263,13 @@ struct RootShellView: View {
                     onSendPathToTerminal: { path in sendPathToTerminal(path, workspaceID: ws.id) },
                     onDeletedPath: { path in handleDeletedPath(path, workspaceID: ws.id) },
                     onRenamedPath: { from, to in handleRenamedPath(from: from, to: to, workspaceID: ws.id) }
+                )
+            } else if sidebarPage == .ai, let ws = activeWorkspace {
+                AISidebarView(
+                    session: session,
+                    workspace: ws,
+                    onOpenFile: { path in openFileTab(workspaceID: ws.id, path: path) },
+                    onInsertCommand: { cmd in insertCommandInTerminal(cmd, workspaceID: ws.id) }
                 )
             } else {
                 ScrollView {
@@ -324,6 +339,18 @@ struct RootShellView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Browse files")
+
+                Button {
+                    sidebarPage = .ai
+                    toggleRail()
+                } label: {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.68))
+                        .frame(width: 36, height: 32)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("AI skills and rules")
             }
 
             ScrollView(.vertical, showsIndicators: false) {
@@ -654,7 +681,22 @@ struct RootShellView: View {
     private func sendPathToTerminal(_ path: String, workspaceID: WorkspaceID) {
         activeTabByWorkspace.removeValue(forKey: workspaceID)
         Task {
-            await session.handle(.text(path + " "))
+            await session.insertTerminalText(
+                path + " ",
+                in: workspaceID,
+                preferredTabID: selectedTabByWorkspace[workspaceID]
+            )
+        }
+    }
+
+    private func insertCommandInTerminal(_ command: String, workspaceID: WorkspaceID) {
+        activeTabByWorkspace.removeValue(forKey: workspaceID)
+        Task {
+            await session.insertTerminalText(
+                command + " ",
+                in: workspaceID,
+                preferredTabID: selectedTabByWorkspace[workspaceID]
+            )
         }
     }
 

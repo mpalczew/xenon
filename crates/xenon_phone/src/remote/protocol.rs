@@ -441,3 +441,24 @@ pub enum FileOpRequest {
     Rename { from: String, to: String },
     Delete { path: String },
 }
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiItemWire {
+    pub name: String,
+    pub path: String,
+    pub display_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiInventoryWire {
+    pub skills: Vec<AiItemWire>,
+    pub instructions: Vec<AiItemWire>,
+    pub config: Vec<AiItemWire>,
+    pub global_skills: Vec<AiItemWire>,
+}

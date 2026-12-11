@@ -566,3 +566,37 @@ internal struct WireFileOpRequest: Encodable, Sendable {
         }
     }
 }
+
+internal struct WireAIItem: Decodable, Sendable {
+    let name: String
+    let path: String
+    let displayPath: String
+    let description: String?
+    let command: String?
+
+    func toDomain() -> AIItem {
+        AIItem(
+            name: name,
+            path: path,
+            displayPath: displayPath,
+            description: description,
+            command: command
+        )
+    }
+}
+
+internal struct WireAIInventory: Decodable, Sendable {
+    let skills: [WireAIItem]
+    let instructions: [WireAIItem]
+    let config: [WireAIItem]
+    let globalSkills: [WireAIItem]
+
+    func toDomain() -> AIInventory {
+        AIInventory(
+            skills: skills.map { $0.toDomain() },
+            instructions: instructions.map { $0.toDomain() },
+            config: config.map { $0.toDomain() },
+            globalSkills: globalSkills.map { $0.toDomain() }
+        )
+    }
+}

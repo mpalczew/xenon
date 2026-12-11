@@ -296,6 +296,9 @@ fn api(stream: &mut TcpStream, req: &Request, shared: &Shared) -> Result<()> {
         ("GET", ["api", "workspaces", id, "tasks"]) => {
             reply(stream, decode(id).and_then(|ws| phone.list_tasks(&ws)))
         }
+        ("GET", ["api", "workspaces", id, "ai"]) => {
+            reply(stream, decode(id).and_then(|ws| phone.ai_inventory(&ws)))
+        }
         ("GET", ["api", "workspaces", id, "worklist"]) => {
             reply(stream, decode(id).and_then(|ws| phone.worklist(&ws)))
         }

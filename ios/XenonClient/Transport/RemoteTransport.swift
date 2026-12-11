@@ -166,6 +166,20 @@ internal actor RemoteTransport {
         }
     }
 
+    func fetchAI(
+        endpoint: HostEndpoint,
+        token: String,
+        workspaceID: WorkspaceID
+    ) async throws(RemoteError) -> AIInventory {
+        let encoded = Self.encodeSegment(workspaceID.rawValue)
+        let url = endpoint.url(path: "/api/workspaces/\(encoded)/ai")
+        let data = try await authedRequest(method: "GET", url: url, token: token)
+        guard let wire = try? JSONDecoder().decode(WireAIInventory.self, from: data) else {
+            throw .server("Invalid AI inventory response.")
+        }
+        return wire.toDomain()
+    }
+
     func fetchRawFile(
         endpoint: HostEndpoint,
         token: String,

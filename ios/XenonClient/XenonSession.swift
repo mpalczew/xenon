@@ -266,6 +266,23 @@ public final class XenonSession {
         await transport.send(.key(.enter))
     }
 
+    /// Attaches to the workspace's target terminal if not already attached, then sends text.
+    public func insertTerminalText(
+        _ text: String,
+        in workspaceID: WorkspaceID,
+        preferredTabID: TabID? = nil
+    ) async {
+        let tabs = terminals(for: workspaceID)
+        let targetTabID = preferredTabID.flatMap { id in tabs.contains(where: { $0.tabID == id }) ? id : nil }
+            ?? tabs.first?.tabID
+        guard let targetTabID else { return }
+        let target = TerminalSelection(workspaceID: workspaceID, tabID: targetTabID)
+        if attachedSelection != target {
+            await attach(workspaceID: workspaceID, tabID: targetTabID)
+        }
+        await transport.send(.text(text))
+    }
+
     public func setLowBandwidth(_ enabled: Bool) async {
         preferences.lowBandwidth = enabled
         store.savePreferences(preferences)
@@ -433,6 +450,11 @@ public final class XenonSession {
             workspaceID: workspaceID,
             path: path
         )
+    }
+
+    public func fetchAI(workspaceID: WorkspaceID) async throws(RemoteError) -> AIInventory {
+        let (endpoint, token) = try activeCredentials()
+        return try await transport.fetchAI(endpoint: endpoint, token: token, workspaceID: workspaceID)
     }
 
     public func fetchRawFile(

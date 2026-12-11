@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
 use crate::remote::{
-    PairError, PairResponse, TaskInfo, TerminalInfo, WorkspaceInfo, parse_workspace_id, wire_dot,
+    AiInventoryWire, AiItemWire, PairError, PairResponse, TaskInfo, TerminalInfo, WorkspaceInfo,
+    parse_workspace_id, wire_dot,
 };
 use xenon_core::tasks as shared;
 use xenon_core::{Registry, WorkspaceId};
@@ -130,5 +131,41 @@ impl Phone {
                 unsupported: row.unsupported,
             })
             .collect())
+    }
+
+    pub(crate) fn ai_inventory(&self, workspace_id: &str) -> Result<AiInventoryWire, String> {
+        let (_, root) = Self::workspace_root(workspace_id)?;
+        let canon_root = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
+        let inv = xenon_store::scan_ai(Some(&root));
+        let map_item = |item: xenon_store::AiItem| {
+            let open_path = std::fs::canonicalize(&item.abs_path)
+                .ok()
+                .and_then(|c| {
+                    c.strip_prefix(&canon_root)
+                        .ok()
+                        .map(std::path::Path::to_path_buf)
+                })
+                .map(|rel| rel.to_string_lossy().into_owned())
+                .unwrap_or_else(|| {
+                    if item.display_path.starts_with("~/") {
+                        item.display_path.clone()
+                    } else {
+                        item.abs_path.to_string_lossy().into_owned()
+                    }
+                });
+            AiItemWire {
+                name: item.name,
+                path: open_path,
+                display_path: item.display_path,
+                description: item.description,
+                command: item.command,
+            }
+        };
+        Ok(AiInventoryWire {
+            skills: inv.skills.into_iter().map(&map_item).collect(),
+            instructions: inv.instructions.into_iter().map(&map_item).collect(),
+            config: inv.config.into_iter().map(&map_item).collect(),
+            global_skills: inv.global_skills.into_iter().map(&map_item).collect(),
+        })
     }
 }
