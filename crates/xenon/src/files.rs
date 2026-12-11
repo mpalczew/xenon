@@ -287,7 +287,7 @@ impl FilesView {
             .set_file(root.as_deref().map(gio::File::for_path).as_ref());
     }
 
-    pub(super) fn select_path(&self, path: &Path, focus: bool) {
+    fn select_path(&self, path: &Path, focus: bool) {
         if let Some((i, _)) = self.find(path) {
             self.selection.set_selected(i);
             let flags = if focus {
