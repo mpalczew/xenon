@@ -444,3 +444,39 @@ Notable refinements made during live iPad/iPhone testing:
   last active workspace/terminal tab if still live.
 - **Instant resize:** `xenon_term` hands PTY ownership to whichever device last sent
   input or switched tabs rather than waiting for a 30 s idle timeout.
+
+## Terminal surface research & TextKit 1 switch (2026-12-11)
+
+Scrolling up in long chat sessions on iPadOS caused text to visually repeat over and
+over while desktop Xenon scrolled cleanly. Root cause: TextKit 2
+(`UITextView(usingTextLayoutManager: true)`) + large dynamic `textContainerInset.top` +
+mid-scroll `setAttributedString` desynced `NSTextViewportLayoutController` fragment
+views.
+
+Primary-source practitioner research comparing long-term iOS/iPadOS options:
+
+- **Chosen — TextKit 1 (`UITextView(usingTextLayoutManager: false)`) + defer renders
+  while `isDragging || isDecelerating`:** Minimal code, preserves native cross-line drag
+  selection and `xenon_phone`'s server-rendered `Lines` protocol. Matches production
+  practice in `kean/Pulse` (`WrappedTextView.swift` explicitly opts out of TextKit 2)
+  and `simonbs/Runestone` (`TextView.swift` defers scroll-geometry updates during
+  drag/deceleration). Multiple practitioners (`STTextView` Aug 2025, `Runestone`,
+  `CodeEdit`, `AltStore`, `mjtsai.com` roundup through Oct 2026) report TextKit 2's
+  viewport height estimation (`usageBoundsForTextContainer`) causes scroll jumping and
+  fragment glitches on long/updating documents.
+- **If VT emulation ever moves to iOS — `SwiftTerm` (`UIScrollView` + CoreText/Metal,
+  MIT):** Production standard used by Secure ShellFish, La Terminal, and a-Shell
+  (migrated off `WKWebView`+`hterm` in Dec 2025). Only ~20–60 lines of
+  `UIViewRepresentable`, but expects raw PTY byte streams rather than `xenon_phone`'s
+  server-rendered line windows.
+- **Rejected — `UITableView` / `UICollectionView` / SwiftUI `List`:** Cannot drag-select
+  across cells/rows (`Pulse` uses `List` only for whole-row selection and opens a
+  TextKit 1 `UITextView` for character selection).
+- **Rejected — `WKWebView` + `xterm.js` / `hterm`:** `xterm.js` maintainers (`#5377`,
+  Jul 2025) state mobile touch/selection is non-existent; `Blink Shell` reported iOS 26
+  blank remote compositing layers (`#2177`), ~35–45 line copy truncation (`#2278`), and
+  scroll hangs (`#2267`); `a-Shell` migrated away from it.
+- **Rejected — Custom `UIScrollView` + CoreText + `UITextInteraction` / `libghostty`:**
+  Works well, but requires 2,800–3,500+ lines of UIKit scroll/selection/gesture plumbing
+  (`Geistty`, `Rootshell`, `Runestone`) plus private-class workarounds
+  (`UITextInteraction` lacks built-in edge autoscroll, `FB7637400`).
