@@ -138,10 +138,12 @@ extension WebTab: WKNavigationDelegate {
         if scheme == WebAddress.hostScheme {
             let fromHost = navigationAction.sourceFrame.securityOrigin.protocol.lowercased() == WebAddress.hostScheme
             let isProgrammatic = pendingProgrammaticURL == dest
+            let isHistory = navigationAction.navigationType == .backForward
+                || navigationAction.navigationType == .reload
             if isProgrammatic {
                 pendingProgrammaticURL = nil
             }
-            decisionHandler(fromHost || isProgrammatic ? .allow : .cancel)
+            decisionHandler(fromHost || isProgrammatic || isHistory ? .allow : .cancel)
             return
         }
         if navigationAction.targetFrame == nil, scheme == "http" || scheme == "https" {
