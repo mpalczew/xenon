@@ -114,17 +114,24 @@ impl Sidebar {
         let git_bar = DiffBar::new(18, 2);
         let (switcher, git_btn) = build_switcher(&stack, &git_page, &git_bar);
         let weak_ai = Rc::downgrade(&ai);
+        let weak_files = Rc::downgrade(&files);
         let weak_stack = stack.downgrade();
         stack.connect_visible_child_name_notify(move |_| {
             let weak_stack = weak_stack.clone();
+            let weak_files = weak_files.clone();
             defer(&weak_ai, move |ai| {
-                if weak_stack
+                match weak_stack
                     .upgrade()
                     .and_then(|s| s.visible_child_name())
                     .as_deref()
-                    == Some("ai")
                 {
-                    ai.refresh();
+                    Some("ai") => ai.refresh(),
+                    Some("files") => {
+                        if let Some(files) = weak_files.upgrade() {
+                            files.reveal_open();
+                        }
+                    }
+                    _ => {}
                 }
             });
         });
@@ -411,6 +418,9 @@ impl App {
     pub(crate) fn toggle_sidebar(&self) {
         let shown = self.sidebar.root.is_visible();
         self.sidebar.root.set_visible(!shown);
+        if !shown && self.sidebar.page() == SidebarPage::Files {
+            self.sidebar.files.reveal_open();
+        }
     }
 
     pub(crate) fn focus_sidebar(&self) {

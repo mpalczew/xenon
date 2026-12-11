@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 
@@ -32,6 +32,7 @@ pub(crate) struct FilesView {
     bound: Rc<RefCell<Vec<gtk::ListItem>>>,
     open_file: Rc<RefCell<Option<PathBuf>>>,
     reveal_target: RefCell<Option<PathBuf>>,
+    reveal_focus: Cell<bool>,
     ctx: RefCell<Option<Target>>,
     menus: [gtk::PopoverMenu; 2],
     drag: RefCell<Vec<PathBuf>>,
@@ -153,6 +154,7 @@ impl FilesView {
             bound,
             open_file,
             reveal_target: RefCell::new(None),
+            reveal_focus: Cell::new(true),
             ctx: RefCell::new(None),
             menus,
             drag: RefCell::default(),
@@ -285,12 +287,15 @@ impl FilesView {
             .set_file(root.as_deref().map(gio::File::for_path).as_ref());
     }
 
-    fn select_path(&self, path: &Path, focus: bool) {
+    pub(super) fn select_path(&self, path: &Path, focus: bool) {
         if let Some((i, _)) = self.find(path) {
             self.selection.set_selected(i);
-            if focus {
-                self.list.scroll_to(i, gtk::ListScrollFlags::FOCUS, None);
-            }
+            let flags = if focus {
+                gtk::ListScrollFlags::FOCUS
+            } else {
+                gtk::ListScrollFlags::NONE
+            };
+            self.list.scroll_to(i, flags, None);
         }
     }
 

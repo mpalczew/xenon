@@ -311,7 +311,12 @@ impl App {
                     _ => None,
                 });
             self.sidebar.files.set_root(Some(root.clone()));
-            self.sidebar.files.mark_open(open_file);
+            if self.sidebar.files.mark_open(open_file)
+                && self.sidebar.root.is_visible()
+                && self.sidebar.page() == crate::sidebar::SidebarPage::Files
+            {
+                self.sidebar.files.reveal_open();
+            }
             self.sidebar.ai.set_root(Some(root.clone()));
             let status = self.git.status_of(ws);
             self.sidebar.git.set(
