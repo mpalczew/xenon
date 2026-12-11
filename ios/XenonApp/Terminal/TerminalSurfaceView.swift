@@ -149,7 +149,7 @@ final class TerminalTextView: UITextView {
 
 @MainActor
 final class TerminalContainerView: UIView {
-    let textView = TerminalTextView(usingTextLayoutManager: true)
+    let textView = TerminalTextView(usingTextLayoutManager: false)
     let cursorView = UIView()
     let directInput = DirectKeyInputView()
     var onLayoutChanged: (() -> Void)?
@@ -323,7 +323,7 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
             render(snapshot)
             return
         }
-        if tv.selectedRange.length > 0 {
+        if tv.selectedRange.length > 0 || tv.isDragging || tv.isDecelerating {
             pendingSnapshot = snapshot
             return
         }
@@ -388,9 +388,7 @@ final class TerminalSurfaceCoordinator: NSObject, UITextViewDelegate, UIScrollVi
             tv.textStorage.beginEditing()
             tv.textStorage.setAttributedString(attrString)
             tv.textStorage.endEditing()
-            if let tlm = tv.textLayoutManager {
-                tlm.ensureLayout(for: tlm.documentRange)
-            }
+            tv.layoutManager.ensureLayout(for: tv.textContainer)
             if tv.isScrollEnabled != !buf.isAltScreen {
                 tv.isScrollEnabled = !buf.isAltScreen
             }
