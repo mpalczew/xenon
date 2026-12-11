@@ -23,7 +23,6 @@ const INSTRUCTION_FILES: &[&str] = &[
     "AGENTS.md",
     "CLAUDE.md",
     "GEMINI.md",
-    "PRODUCT.md",
     ".cursorrules",
     ".github/copilot-instructions.md",
 ];
