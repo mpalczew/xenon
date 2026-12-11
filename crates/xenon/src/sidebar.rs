@@ -110,7 +110,7 @@ impl Sidebar {
         stack.add_titled_with_icon(&files.root, Some("files"), "Files", "folder-symbolic");
         let git_page =
             stack.add_titled_with_icon(&git.root, Some("git"), "Git", "xenon-git-symbolic");
-        stack.add_titled_with_icon(&ai.root, Some("ai"), "AI", "starred-symbolic");
+        stack.add_titled_with_icon(&ai.root, Some("ai"), "AI", "xenon-ai-symbolic");
         let git_bar = DiffBar::new(18, 2);
         let (switcher, git_btn) = build_switcher(&stack, &git_page, &git_bar);
         let weak_ai = Rc::downgrade(&ai);

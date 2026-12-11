@@ -202,7 +202,7 @@ pub(crate) fn build_switcher(
         ("workspaces", "Workspaces", "view-grid-symbolic"),
         ("files", "Files", "folder-symbolic"),
         ("git", "Git", "xenon-git-symbolic"),
-        ("ai", "AI", "starred-symbolic"),
+        ("ai", "AI", "xenon-ai-symbolic"),
     ];
     let mut buttons: Vec<(&'static str, gtk::ToggleButton)> = Vec::new();
     for (name, title, icon) in specs {

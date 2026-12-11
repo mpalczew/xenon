@@ -40,7 +40,7 @@ impl AiView {
         scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         scroll.set_vexpand(true);
         let empty = adw::StatusPage::new();
-        empty.set_icon_name(Some("starred-symbolic"));
+        empty.set_icon_name(Some("xenon-ai-symbolic"));
         empty.set_title("No AI files");
         empty.set_description(Some(
             "Skills and rules in .agents/, .claude/, or AGENTS.md appear here.",
@@ -130,7 +130,10 @@ impl AiView {
         match action {
             Some(Ok(path)) => {
                 if let Some(app) = self.app.upgrade() {
-                    app.open_file(&path);
+                    let ws = app.model.borrow().active();
+                    if let Some(ws) = ws {
+                        app.open_editor(ws, &path);
+                    }
                 }
             }
             Some(Err(())) => {
