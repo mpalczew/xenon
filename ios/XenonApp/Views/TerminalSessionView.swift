@@ -9,14 +9,18 @@ struct TerminalSessionView: View {
     let workspace: Workspace
     @Binding var selectedTab: TerminalSelection?
     let openFiles: [WorkspaceDocument]
-    @Binding var activeFilePath: String?
+    let openWebTabs: [WebTab]
+    @Binding var activeWorkspaceTab: WorkspaceTab?
     let isPhone: Bool
     let onBack: () -> Void
     let onToggleWorklist: () -> Void
     let onOpenTasks: () -> Void
     let onOpenFiles: () -> Void
+    let onOpenFilePath: (String) -> Void
     let onOpenDocument: (WorkspaceDocument) -> Void
     let onCloseFile: (WorkspaceDocument) -> Void
+    let onOpenWeb: (String?) -> Void
+    let onCloseWeb: (WebTab) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
@@ -48,8 +52,13 @@ struct TerminalSessionView: View {
     }
 
     private var activeDocument: WorkspaceDocument? {
-        guard let activeFilePath else { return nil }
-        return openFiles.first(where: { $0.path == activeFilePath })
+        guard case .file(let path) = activeWorkspaceTab else { return nil }
+        return openFiles.first(where: { $0.path == path })
+    }
+
+    private var activeWebTab: WebTab? {
+        guard case .web(let id) = activeWorkspaceTab else { return nil }
+        return openWebTabs.first(where: { $0.id == id })
     }
 
     var body: some View {
@@ -66,8 +75,19 @@ struct TerminalSessionView: View {
                 .background(Color.orange.opacity(0.18))
             }
 
-            if let doc = activeDocument {
-                FileTabView(document: doc, session: session, onClose: { onCloseFile(doc) })
+            if let webTab = activeWebTab {
+                WebTabView(
+                    tab: webTab,
+                    onOpenInEditor: { path in onOpenFilePath(path) },
+                    onClose: { onCloseWeb(webTab) }
+                )
+            } else if let doc = activeDocument {
+                FileTabView(
+                    document: doc,
+                    session: session,
+                    onOpenWebURL: { url in onOpenWeb(url.absoluteString) },
+                    onClose: { onCloseFile(doc) }
+                )
             } else if let tab = activeTab {
                 ZStack(alignment: .bottomTrailing) {
                     TerminalSurfaceView(
@@ -79,7 +99,7 @@ struct TerminalSessionView: View {
                         onEvent: { event in
                             switch event {
                             case .openLink(let url):
-                                openURL(url)
+                                routeTerminalLink(url, cwd: tab.cwd)
                             case .openPath(let raw, let fallbackClick):
                                 Task { await openTappedPath(raw, cwd: tab.cwd, fallbackClick: fallbackClick) }
                             default:
@@ -212,9 +232,9 @@ struct TerminalSessionView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: isPhone ? 4 : 16) {
                 ForEach(tabs) { tab in
-                    let isSelected = activeDocument == nil && activeTab?.tabID == tab.tabID
+                    let isSelected = activeDocument == nil && activeWebTab == nil && activeTab?.tabID == tab.tabID
                     tabButton(isSelected: isSelected) {
-                        activeFilePath = nil
+                        activeWorkspaceTab = .terminal(tab.tabID)
                         selectedTab = TerminalSelection(workspaceID: workspace.id, tabID: tab.tabID)
                     } label: {
                         HStack(spacing: 6) {
@@ -235,9 +255,9 @@ struct TerminalSessionView: View {
                 }
 
                 ForEach(openFiles) { doc in
-                    let isSelected = activeFilePath == doc.path
+                    let isSelected = activeDocument?.path == doc.path
                     tabButton(isSelected: isSelected) {
-                        activeFilePath = doc.path
+                        activeWorkspaceTab = .file(doc.path)
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "doc.text")
@@ -263,8 +283,36 @@ struct TerminalSessionView: View {
                     }
                 }
 
+                ForEach(openWebTabs) { webTab in
+                    let isSelected = activeWebTab?.id == webTab.id
+                    tabButton(isSelected: isSelected) {
+                        activeWorkspaceTab = .web(webTab.id)
+                    } label: {
+                        HStack(spacing: 5) {
+                            if webTab.isLoading {
+                                ProgressView()
+                                    .controlSize(.mini)
+                            } else {
+                                Image(systemName: "globe")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                            }
+                            Text(webTab.displayTitle)
+                                .font(isPhone
+                                    ? .system(size: 12.5, weight: isSelected ? .semibold : .medium)
+                                    : .subheadline.weight(isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? .primary : .secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .contextMenu {
+                        Button("Close Web Tab", role: .destructive) {
+                            onCloseWeb(webTab)
+                        }
+                    }
+                }
+
                 Button {
-                    activeFilePath = nil
                     createNewTerminal()
                 } label: {
                     Image(systemName: isPhone ? "plus" : "terminal")
@@ -309,6 +357,18 @@ struct TerminalSessionView: View {
 
     private var trailingActions: some View {
         HStack(spacing: 4) {
+                Button {
+                    onOpenWeb(nil)
+                } label: {
+                    Image(systemName: "globe")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .accessibilityLabel("Open URL")
+
                 Button(action: onOpenFiles) {
                     Image(systemName: "folder")
                         .font(.system(size: 14, weight: .medium))
@@ -461,8 +521,15 @@ struct TerminalSessionView: View {
             workspaceRoot: workspace.rootPath
         )
         for path in candidates {
+            if WebAddress.isHTMLPath(path) {
+                if (try? await session.fetchRawFile(workspaceID: workspace.id, path: path)) != nil {
+                    onOpenWeb(path)
+                    return
+                }
+                continue
+            }
             if openFiles.contains(where: { $0.path == path }) {
-                activeFilePath = path
+                activeWorkspaceTab = .file(path)
                 return
             }
             if let doc = await session.openExistingDocument(workspaceID: workspace.id, path: path) {
@@ -472,6 +539,22 @@ struct TerminalSessionView: View {
         }
         if let fallbackClick {
             await session.handle(.click(fallbackClick))
+        }
+    }
+
+    private func routeTerminalLink(_ url: URL, cwd: String) {
+        let scheme = url.scheme?.lowercased()
+        if scheme == "http" || scheme == "https" {
+            onOpenWeb(url.absoluteString)
+        } else if url.isFileURL {
+            let stripped = TerminalLink.stripLineSuffix(url.path)
+            if WebAddress.isHTMLPath(stripped) {
+                onOpenWeb(url.absoluteString)
+            } else {
+                Task { await openTappedPath(stripped, cwd: cwd, fallbackClick: nil) }
+            }
+        } else {
+            openURL(url)
         }
     }
 
@@ -485,6 +568,7 @@ struct TerminalSessionView: View {
         Task {
             if let created = try? await session.createTerminal(workspaceID: workspace.id) {
                 selectedTab = TerminalSelection(workspaceID: workspace.id, tabID: created.tabID)
+                activeWorkspaceTab = .terminal(created.tabID)
             }
         }
     }

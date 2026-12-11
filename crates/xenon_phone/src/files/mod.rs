@@ -1,3 +1,4 @@
+mod raw;
 mod write;
 
 use std::collections::HashMap;
@@ -18,7 +19,6 @@ use crate::remote::{
 };
 
 pub(crate) const MAX_WRITE_BODY: usize = 8 * 1024 * 1024;
-const MAX_RAW_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_DIR_ENTRIES: usize = 2_000;
 const MAX_SEARCH_ENTRIES: usize = 100;
 
@@ -186,28 +186,6 @@ pub(super) fn modified_ms(meta: &fs::Metadata) -> Option<u64> {
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map(|d| d.as_millis() as u64)
-}
-
-fn content_type_for(path: &Path) -> &'static str {
-    match path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        "pdf" => "application/pdf",
-        "mp4" => "video/mp4",
-        "mov" => "video/quicktime",
-        "mp3" => "audio/mpeg",
-        "wav" => "audio/wav",
-        _ => "application/octet-stream",
-    }
 }
 
 const GIT_CACHE_TTL: Duration = Duration::from_secs(2);
@@ -471,26 +449,5 @@ impl Phone {
             doc.readonly = true;
         }
         Ok(doc)
-    }
-
-    pub(crate) fn read_raw_file(
-        &self,
-        workspace_id: &str,
-        rel_path: &str,
-    ) -> Result<RawFile, FileError> {
-        let canon_root = canon_workspace(workspace_id)?;
-        let (_, target, _) = resolve_read(&canon_root, rel_path)?;
-        let meta = fs::metadata(&target).map_err(map_io)?;
-        if !meta.is_file() {
-            return Err(FileError::BadRequest("not a regular file".into()));
-        }
-        if meta.len() > MAX_RAW_BYTES {
-            return Err(FileError::TooLarge("file is larger than 20 MB".into()));
-        }
-        let bytes = fs::read(&target).map_err(map_io)?;
-        Ok(RawFile {
-            bytes,
-            content_type: content_type_for(&target),
-        })
     }
 }

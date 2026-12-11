@@ -166,12 +166,12 @@ internal actor RemoteTransport {
         }
     }
 
-    func downloadRawFile(
+    func fetchRawFile(
         endpoint: HostEndpoint,
         token: String,
         workspaceID: WorkspaceID,
         path: String
-    ) async throws(RemoteError) -> URL {
+    ) async throws(RemoteError) -> RawHostFile {
         let encoded = Self.encodeSegment(workspaceID.rawValue)
         let url = endpoint.url(
             path: "/api/workspaces/\(encoded)/file",
@@ -180,7 +180,35 @@ internal actor RemoteTransport {
                 URLQueryItem(name: "raw", value: "1"),
             ]
         )
-        let data = try await authedRequest(method: "GET", url: url, token: token)
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, http) = try await perform(req)
+        switch http.statusCode {
+        case 200:
+            let rawType = http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
+            let parts = rawType.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+            let mime = parts.first.flatMap { $0.isEmpty ? nil : $0 } ?? "application/octet-stream"
+            let charset = parts.dropFirst().compactMap { part -> String? in
+                let lower = part.lowercased()
+                guard lower.hasPrefix("charset=") else { return nil }
+                return String(part.dropFirst("charset=".count))
+            }.first
+            return RawHostFile(data: data, mimeType: mime, textEncodingName: charset)
+        case 401:
+            throw .unauthorized
+        default:
+            throw .server(Self.errorMessage(from: data, fallback: "Could not read file (\(http.statusCode))."))
+        }
+    }
+
+    func downloadRawFile(
+        endpoint: HostEndpoint,
+        token: String,
+        workspaceID: WorkspaceID,
+        path: String
+    ) async throws(RemoteError) -> URL {
+        let raw = try await fetchRawFile(endpoint: endpoint, token: token, workspaceID: workspaceID, path: path)
         let name = (path as NSString).lastPathComponent
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("xenon-preview", isDirectory: true)
@@ -188,7 +216,7 @@ internal actor RemoteTransport {
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let dest = dir.appendingPathComponent(name.isEmpty ? "file" : name)
-            try data.write(to: dest, options: .atomic)
+            try raw.data.write(to: dest, options: .atomic)
             return dest
         } catch {
             throw .server("Could not cache preview file.")

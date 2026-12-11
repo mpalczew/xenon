@@ -5,6 +5,7 @@ import XenonClient
 struct FileTabView: View {
     @Bindable var document: WorkspaceDocument
     let session: XenonSession
+    let onOpenWebURL: (URL) -> Void
     let onClose: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -250,7 +251,7 @@ struct FileTabView: View {
                 .ignoresSafeArea(.container, edges: .bottom)
         case .loaded:
             if document.isHTML && !showHTMLCode {
-                HTMLPreviewView(html: document.text, onOpenURL: { openURL($0) })
+                HTMLPreviewView(html: document.text, onOpenURL: { routeLink($0) })
             } else {
                 VStack(spacing: 0) {
                     CodeEditorView(
@@ -287,7 +288,7 @@ struct FileTabView: View {
                                 }
                             }
                         },
-                        onOpenURL: { openURL($0) }
+                        onOpenURL: { routeLink($0) }
                     )
 
                     if !document.isReadOnly && vimMode && !hasHardwareKeyboard {
@@ -323,6 +324,15 @@ struct FileTabView: View {
             .font(.caption.monospaced().weight(.medium))
             .buttonStyle(.bordered)
             .controlSize(.small)
+    }
+
+    private func routeLink(_ url: URL) {
+        let scheme = url.scheme?.lowercased()
+        if scheme == "http" || scheme == "https" {
+            onOpenWebURL(url)
+        } else {
+            openURL(url)
+        }
     }
 
     @discardableResult

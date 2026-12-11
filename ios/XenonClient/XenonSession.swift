@@ -435,6 +435,19 @@ public final class XenonSession {
         )
     }
 
+    public func fetchRawFile(
+        workspaceID: WorkspaceID,
+        path: String
+    ) async throws(RemoteError) -> RawHostFile {
+        let (endpoint, token) = try activeCredentials()
+        return try await transport.fetchRawFile(
+            endpoint: endpoint,
+            token: token,
+            workspaceID: workspaceID,
+            path: path
+        )
+    }
+
     internal func downloadRawFile(
         hostID: HostID,
         workspaceID: WorkspaceID,

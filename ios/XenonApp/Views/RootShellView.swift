@@ -1,6 +1,12 @@
 import SwiftUI
 import XenonClient
 
+enum WorkspaceTab: Hashable {
+    case terminal(TabID)
+    case file(String)
+    case web(UUID)
+}
+
 struct RootShellView: View {
     @State private var session: XenonSession
     @Environment(\.scenePhase) private var scenePhase
@@ -17,7 +23,8 @@ struct RootShellView: View {
     @State private var selectedTabByWorkspace: [WorkspaceID: TabID] = [:]
     @State private var sidebarPage: SidebarPage = .workspaces
     @State private var openDocuments: [WorkspaceID: [WorkspaceDocument]] = [:]
-    @State private var activeFilePathByWorkspace: [WorkspaceID: String] = [:]
+    @State private var openWebTabs: [WorkspaceID: [WebTab]] = [:]
+    @State private var activeTabByWorkspace: [WorkspaceID: WorkspaceTab] = [:]
     @State private var pendingCloseDocument: WorkspaceDocument?
     @State private var showFilesSheet = false
     @State private var railCollapsed = false
@@ -57,7 +64,7 @@ struct RootShellView: View {
             Task {
                 await session.setSceneActive(phase == .active)
                 if phase == .active, let wsID = selectedWorkspaceID,
-                   let path = activeFilePathByWorkspace[wsID],
+                   case .file(let path) = activeTabByWorkspace[wsID],
                    let doc = openDocuments[wsID]?.first(where: { $0.path == path })
                 {
                     await doc.refreshFromDisk()
@@ -70,7 +77,7 @@ struct RootShellView: View {
         .onChange(of: session.lastTaskStarted) { _, started in
             guard let started else { return }
             selectedWorkspaceID = started.workspaceID
-            activeFilePathByWorkspace[started.workspaceID] = nil
+            activeTabByWorkspace[started.workspaceID] = .terminal(started.tabID)
             selectedTabByWorkspace[started.workspaceID] = started.tabID
             if sizeClass == .compact && !phonePath.contains(started.workspaceID) {
                 phonePath = [started.workspaceID]
@@ -119,7 +126,7 @@ struct RootShellView: View {
                     FileTreeView(
                         session: session,
                         workspace: ws,
-                        activeFilePath: activeFilePathByWorkspace[ws.id],
+                        activeFilePath: activeFilePath(for: ws.id),
                         onOpenFile: { path in
                             openFileTab(workspaceID: ws.id, path: path)
                             showFilesSheet = false
@@ -243,7 +250,7 @@ struct RootShellView: View {
                 FileTreeView(
                     session: session,
                     workspace: ws,
-                    activeFilePath: activeFilePathByWorkspace[ws.id],
+                    activeFilePath: activeFilePath(for: ws.id),
                     onOpenFile: { path in openFileTab(workspaceID: ws.id, path: path) },
                     onSendPathToTerminal: { path in sendPathToTerminal(path, workspaceID: ws.id) },
                     onDeletedPath: { path in handleDeletedPath(path, workspaceID: ws.id) },
@@ -483,9 +490,10 @@ struct RootShellView: View {
                     }
                 ),
                 openFiles: openDocuments[ws.id] ?? [],
-                activeFilePath: Binding(
-                    get: { activeFilePathByWorkspace[ws.id] },
-                    set: { activeFilePathByWorkspace[ws.id] = $0 }
+                openWebTabs: openWebTabs[ws.id] ?? [],
+                activeWorkspaceTab: Binding(
+                    get: { activeTabByWorkspace[ws.id] },
+                    set: { activeTabByWorkspace[ws.id] = $0 }
                 ),
                 isPhone: isPhone,
                 onBack: { phonePath = [] },
@@ -499,8 +507,11 @@ struct RootShellView: View {
                         if railCollapsed { toggleRail() }
                     }
                 },
+                onOpenFilePath: { path in openFileTab(workspaceID: ws.id, path: path) },
                 onOpenDocument: { doc in openExistingFileTab(doc) },
-                onCloseFile: { doc in requestCloseFileTab(doc) }
+                onCloseFile: { doc in requestCloseFileTab(doc) },
+                onOpenWeb: { input in openWebTab(workspaceID: ws.id, input: input) },
+                onCloseWeb: { tab in closeWebTab(tab) }
             )
         } else {
             ContentUnavailableView(
@@ -574,13 +585,40 @@ struct RootShellView: View {
         }
     }
 
+    private func activeFilePath(for workspaceID: WorkspaceID) -> String? {
+        guard case .file(let path) = activeTabByWorkspace[workspaceID] else { return nil }
+        return path
+    }
+
+    private func openWebTab(workspaceID: WorkspaceID, input: String?) {
+        let tab = WebTab(workspaceID: workspaceID, session: session, initialInput: input)
+        var list = openWebTabs[workspaceID] ?? []
+        list.append(tab)
+        openWebTabs[workspaceID] = list
+        activeTabByWorkspace[workspaceID] = .web(tab.id)
+    }
+
+    private func closeWebTab(_ tab: WebTab) {
+        tab.teardown()
+        var list = openWebTabs[tab.workspaceID] ?? []
+        list.removeAll { $0.id == tab.id }
+        openWebTabs[tab.workspaceID] = list
+        if activeTabByWorkspace[tab.workspaceID] == .web(tab.id) {
+            if let next = list.last {
+                activeTabByWorkspace[tab.workspaceID] = .web(next.id)
+            } else {
+                activeTabByWorkspace.removeValue(forKey: tab.workspaceID)
+            }
+        }
+    }
+
     private func openFileTab(workspaceID: WorkspaceID, path: String) {
         var docs = openDocuments[workspaceID] ?? []
         if !docs.contains(where: { $0.path == path }) {
             docs.append(session.openDocument(workspaceID: workspaceID, path: path))
             openDocuments[workspaceID] = docs
         }
-        activeFilePathByWorkspace[workspaceID] = path
+        activeTabByWorkspace[workspaceID] = .file(path)
     }
 
     private func openExistingFileTab(_ doc: WorkspaceDocument) {
@@ -589,7 +627,7 @@ struct RootShellView: View {
             docs.append(doc)
             openDocuments[doc.workspaceID] = docs
         }
-        activeFilePathByWorkspace[doc.workspaceID] = doc.path
+        activeTabByWorkspace[doc.workspaceID] = .file(doc.path)
     }
 
     private func requestCloseFileTab(_ doc: WorkspaceDocument) {
@@ -604,13 +642,17 @@ struct RootShellView: View {
         var docs = openDocuments[doc.workspaceID] ?? []
         docs.removeAll { $0.path == doc.path }
         openDocuments[doc.workspaceID] = docs
-        if activeFilePathByWorkspace[doc.workspaceID] == doc.path {
-            activeFilePathByWorkspace[doc.workspaceID] = docs.last?.path
+        if activeTabByWorkspace[doc.workspaceID] == .file(doc.path) {
+            if let next = docs.last {
+                activeTabByWorkspace[doc.workspaceID] = .file(next.path)
+            } else {
+                activeTabByWorkspace.removeValue(forKey: doc.workspaceID)
+            }
         }
     }
 
     private func sendPathToTerminal(_ path: String, workspaceID: WorkspaceID) {
-        activeFilePathByWorkspace[workspaceID] = nil
+        activeTabByWorkspace.removeValue(forKey: workspaceID)
         Task {
             await session.handle(.text(path + " "))
         }
@@ -621,10 +663,14 @@ struct RootShellView: View {
         let prefix = path + "/"
         docs.removeAll { $0.path == path || $0.path.hasPrefix(prefix) }
         openDocuments[workspaceID] = docs
-        if let active = activeFilePathByWorkspace[workspaceID],
+        if case .file(let active) = activeTabByWorkspace[workspaceID],
            active == path || active.hasPrefix(prefix)
         {
-            activeFilePathByWorkspace[workspaceID] = docs.last?.path
+            if let next = docs.last {
+                activeTabByWorkspace[workspaceID] = .file(next.path)
+            } else {
+                activeTabByWorkspace.removeValue(forKey: workspaceID)
+            }
         }
     }
 
@@ -633,8 +679,8 @@ struct RootShellView: View {
         if let idx = docs.firstIndex(where: { $0.path == from }) {
             docs[idx] = session.openDocument(workspaceID: workspaceID, path: to)
             openDocuments[workspaceID] = docs
-            if activeFilePathByWorkspace[workspaceID] == from {
-                activeFilePathByWorkspace[workspaceID] = to
+            if activeTabByWorkspace[workspaceID] == .file(from) {
+                activeTabByWorkspace[workspaceID] = .file(to)
             }
         }
     }
@@ -657,7 +703,11 @@ struct RootShellView: View {
                                 selectedWorkspaceID = nil
                                 selectedTabByWorkspace = [:]
                                 openDocuments = [:]
-                                activeFilePathByWorkspace = [:]
+                                for list in openWebTabs.values {
+                                    for tab in list { tab.teardown() }
+                                }
+                                openWebTabs = [:]
+                                activeTabByWorkspace = [:]
                                 await session.switchHost(host.id)
                             }
                         } label: {

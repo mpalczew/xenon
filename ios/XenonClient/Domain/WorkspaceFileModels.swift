@@ -65,6 +65,18 @@ public struct FileListing: Hashable, Sendable {
     }
 }
 
+public struct RawHostFile: Sendable {
+    public let data: Data
+    public let mimeType: String
+    public let textEncodingName: String?
+
+    public init(data: Data, mimeType: String, textEncodingName: String? = nil) {
+        self.data = data
+        self.mimeType = mimeType
+        self.textEncodingName = textEncodingName
+    }
+}
+
 public struct WorkspaceFile: Hashable, Sendable {
     public let workspaceID: WorkspaceID
     public let path: String

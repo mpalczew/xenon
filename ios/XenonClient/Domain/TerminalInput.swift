@@ -82,7 +82,7 @@ public enum TerminalLink: Equatable, Sendable {
     case url(URL)
     case path(String)
 
-    private static let urlRegex = try! NSRegularExpression(pattern: #"https?://[^\s<>"'`)]+"#)
+    private static let urlRegex = try! NSRegularExpression(pattern: #"(?:https?|file)://[^\s<>"'`)]+"#)
     private static let pathRegex = try! NSRegularExpression(
         pattern: #"(?:(?:\.{0,2}/)?[\w.\-+@~]+(?:/[\w.\-+@~]+)+|[\w\-+@][\w.\-+@]*\.[A-Za-z][A-Za-z0-9]{0,7})(?<!\.)(?::\d+){0,2}"#
     )
