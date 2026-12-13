@@ -32,6 +32,7 @@ pub(crate) fn view(path: &Path) -> (gtk::Widget, Option<gio::FileMonitor>) {
             let (weak, path) = (weak.clone(), path.clone());
             glib::idle_add_local_once(move || {
                 if let Some(picture) = weak.upgrade() {
+                    set_scale(&picture, None);
                     picture.set_filename(Some(&path));
                 }
             });
@@ -45,28 +46,21 @@ const MAX_SCALE: f64 = 32.0;
 type Anchor = Rc<Cell<Option<(f64, f64)>>>;
 
 fn install_zoom(scroller: &gtk::ScrolledWindow, picture: &gtk::Picture) {
-    let scale: Rc<Cell<Option<f64>>> = Rc::default();
     let start = Rc::new(Cell::new(1.0));
     let anchors: [Anchor; 2] = Default::default();
     let gesture = gtk::GestureZoom::new();
     gesture.connect_begin({
-        let (scroller, picture, scale, start) = (
-            scroller.clone(),
-            picture.clone(),
-            scale.clone(),
-            start.clone(),
-        );
+        let (scroller, picture, start) = (scroller.clone(), picture.clone(), start.clone());
         move |_, _| {
             if let Some((iw, ih)) = intrinsic(&picture) {
-                start.set(scale.get().unwrap_or_else(|| fit(&scroller, iw, ih)));
+                start.set(shown(&scroller, &picture, iw, ih));
             }
         }
     });
     gesture.connect_scale_changed({
-        let (scroller, picture, scale, start, anchors) = (
+        let (scroller, picture, start, anchors) = (
             scroller.clone(),
             picture.clone(),
-            scale.clone(),
             start.clone(),
             anchors.clone(),
         );
@@ -80,22 +74,14 @@ fn install_zoom(scroller: &gtk::ScrolledWindow, picture: &gtk::Picture) {
                 scroller.width() as f64 / 2.0,
                 scroller.height() as f64 / 2.0,
             ));
-            let ratio = next / scale.get().unwrap_or(fit);
+            let ratio = next / shown(&scroller, &picture, iw, ih);
             for (adj, c, anchor) in [
                 (scroller.hadjustment(), cx, &anchors[0]),
                 (scroller.vadjustment(), cy, &anchors[1]),
             ] {
                 anchor.set(Some(((adj.value() + c) * ratio, c)));
             }
-            if next <= fit {
-                scale.set(None);
-                picture.set_size_request(-1, -1);
-                picture.set_content_fit(gtk::ContentFit::ScaleDown);
-            } else {
-                scale.set(Some(next));
-                picture.set_size_request((iw * next) as i32, (ih * next) as i32);
-                picture.set_content_fit(gtk::ContentFit::Contain);
-            }
+            set_scale(&picture, (next > fit).then_some((iw * next, ih * next)));
         }
     });
     gesture.connect_end({
@@ -115,6 +101,27 @@ fn install_zoom(scroller: &gtk::ScrolledWindow, picture: &gtk::Picture) {
         });
     }
     scroller.add_controller(gesture);
+}
+
+fn set_scale(picture: &gtk::Picture, size: Option<(f64, f64)>) {
+    match size {
+        Some((w, h)) => {
+            picture.set_size_request(w as i32, h as i32);
+            picture.set_content_fit(gtk::ContentFit::Contain);
+        }
+        None => {
+            picture.set_size_request(-1, -1);
+            picture.set_content_fit(gtk::ContentFit::ScaleDown);
+        }
+    }
+}
+
+fn shown(scroller: &gtk::ScrolledWindow, picture: &gtk::Picture, iw: f64, ih: f64) -> f64 {
+    let fit = fit(scroller, iw, ih);
+    match picture.content_fit() {
+        gtk::ContentFit::Contain => (picture.width_request() as f64 / iw).max(fit),
+        _ => fit,
+    }
 }
 
 fn intrinsic(picture: &gtk::Picture) -> Option<(f64, f64)> {
