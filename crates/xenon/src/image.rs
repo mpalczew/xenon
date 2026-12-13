@@ -1,4 +1,6 @@
+use std::cell::Cell;
 use std::path::Path;
+use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -17,6 +19,7 @@ pub(crate) fn view(path: &Path) -> (gtk::Widget, Option<gio::FileMonitor>) {
     scroller.set_focusable(true);
     scroller.set_hexpand(true);
     scroller.set_vexpand(true);
+    install_zoom(&scroller, &picture);
     let monitor = gio::File::for_path(path)
         .monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
         .ok();
@@ -35,4 +38,92 @@ pub(crate) fn view(path: &Path) -> (gtk::Widget, Option<gio::FileMonitor>) {
         });
     }
     (scroller.upcast(), monitor)
+}
+
+const MAX_SCALE: f64 = 32.0;
+
+type Anchor = Rc<Cell<Option<(f64, f64)>>>;
+
+fn install_zoom(scroller: &gtk::ScrolledWindow, picture: &gtk::Picture) {
+    let scale: Rc<Cell<Option<f64>>> = Rc::default();
+    let start = Rc::new(Cell::new(1.0));
+    let anchors: [Anchor; 2] = Default::default();
+    let gesture = gtk::GestureZoom::new();
+    gesture.connect_begin({
+        let (scroller, picture, scale, start) = (
+            scroller.clone(),
+            picture.clone(),
+            scale.clone(),
+            start.clone(),
+        );
+        move |_, _| {
+            if let Some((iw, ih)) = intrinsic(&picture) {
+                start.set(scale.get().unwrap_or_else(|| fit(&scroller, iw, ih)));
+            }
+        }
+    });
+    gesture.connect_scale_changed({
+        let (scroller, picture, scale, start, anchors) = (
+            scroller.clone(),
+            picture.clone(),
+            scale.clone(),
+            start.clone(),
+            anchors.clone(),
+        );
+        move |gesture, delta| {
+            let Some((iw, ih)) = intrinsic(&picture) else {
+                return;
+            };
+            let fit = fit(&scroller, iw, ih);
+            let next = (start.get() * delta).clamp(fit, MAX_SCALE.max(fit));
+            let (cx, cy) = gesture.bounding_box_center().unwrap_or((
+                scroller.width() as f64 / 2.0,
+                scroller.height() as f64 / 2.0,
+            ));
+            let ratio = next / scale.get().unwrap_or(fit);
+            for (adj, c, anchor) in [
+                (scroller.hadjustment(), cx, &anchors[0]),
+                (scroller.vadjustment(), cy, &anchors[1]),
+            ] {
+                anchor.set(Some(((adj.value() + c) * ratio, c)));
+            }
+            if next <= fit {
+                scale.set(None);
+                picture.set_size_request(-1, -1);
+                picture.set_content_fit(gtk::ContentFit::ScaleDown);
+            } else {
+                scale.set(Some(next));
+                picture.set_size_request((iw * next) as i32, (ih * next) as i32);
+                picture.set_content_fit(gtk::ContentFit::Contain);
+            }
+        }
+    });
+    gesture.connect_end({
+        let anchors = anchors.clone();
+        move |_, _| anchors.iter().for_each(|a| a.set(None))
+    });
+    for (adj, anchor) in [
+        (scroller.hadjustment(), &anchors[0]),
+        (scroller.vadjustment(), &anchors[1]),
+    ] {
+        let anchor = anchor.clone();
+        adj.connect_changed(move |adj| {
+            if let Some((point, c)) = anchor.take() {
+                let adj = adj.clone();
+                glib::idle_add_local_once(move || adj.set_value(point - c));
+            }
+        });
+    }
+    scroller.add_controller(gesture);
+}
+
+fn intrinsic(picture: &gtk::Picture) -> Option<(f64, f64)> {
+    let paintable = picture.paintable()?;
+    let (w, h) = (paintable.intrinsic_width(), paintable.intrinsic_height());
+    (w > 0 && h > 0).then_some((w as f64, h as f64))
+}
+
+fn fit(scroller: &gtk::ScrolledWindow, iw: f64, ih: f64) -> f64 {
+    let (vw, vh) = (scroller.width() as f64, scroller.height() as f64);
+    (vw / iw).min(vh / ih).min(1.0)
 }
