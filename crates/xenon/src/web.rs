@@ -75,6 +75,9 @@ pub(crate) fn body(app: &Rc<App>, ws: WorkspaceId, tab: TabId, uri: Option<&str>
     row.set_margin_end(6);
     row.append(&nav_button("go-previous-symbolic", "web.back"));
     row.append(&nav_button("go-next-symbolic", "web.forward"));
+    let reload = nav_button("view-refresh-symbolic", "web.reload");
+    reload.set_tooltip_text(Some("Reload"));
+    row.append(&reload);
     row.append(&entry);
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     root.append(&row);
@@ -101,6 +104,17 @@ pub(crate) fn body(app: &Rc<App>, ws: WorkspaceId, tab: TabId, uri: Option<&str>
             }
         });
     });
+    let reload = gio::SimpleAction::new("reload", None);
+    let page = web.downgrade();
+    reload.connect_activate(move |_, _| {
+        let page = page.clone();
+        glib::idle_add_local_once(move || {
+            if let Some(web) = page.upgrade() {
+                web.reload();
+            }
+        });
+    });
+    group.add_action(&reload);
     group.add_action(&back);
     group.add_action(&forward);
     root.insert_action_group("web", Some(&group));
@@ -127,7 +141,12 @@ pub(crate) fn body(app: &Rc<App>, ws: WorkspaceId, tab: TabId, uri: Option<&str>
 
     let keys = gtk::ShortcutController::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-    for (trigger, action) in [("<Alt>Left", "web.back"), ("<Alt>Right", "web.forward")] {
+    for (trigger, action) in [
+        ("<Alt>Left", "web.back"),
+        ("<Alt>Right", "web.forward"),
+        ("F5", "web.reload"),
+        ("<Control>r", "web.reload"),
+    ] {
         keys.add_shortcut(gtk::Shortcut::new(
             gtk::ShortcutTrigger::parse_string(trigger),
             Some(gtk::NamedAction::new(action)),
