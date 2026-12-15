@@ -27,9 +27,9 @@ struct WebTabView: View {
                     } description: {
                         Text(error)
                     } actions: {
-                        if let current = tab.url {
+                        if tab.url != nil {
                             Button("Retry") {
-                                tab.navigate(to: WebAddress.display(current))
+                                tab.reload()
                             }
                             .buttonStyle(.borderedProminent)
                         }
@@ -57,44 +57,48 @@ struct WebTabView: View {
         .onChange(of: tab.id) { _, _ in
             tab.onOpenExternalURL = { openURL($0) }
             addressText = tab.displayAddress
-            if tab.url == nil {
-                addressFocused = true
-            }
+            addressFocused = (tab.url == nil)
         }
         .onChange(of: tab.displayAddress) { _, next in
             if !addressFocused {
                 addressText = next
             }
         }
+        .onChange(of: addressFocused) { _, focused in
+            if !focused {
+                addressText = tab.displayAddress
+            }
+        }
     }
 
     private var navigationBar: some View {
         HStack(spacing: 6) {
-            Button {
+            navButton(
+                systemImage: "chevron.left",
+                label: "Back",
+                enabled: tab.canGoBack,
+                shortcut: "["
+            ) {
                 tab.goBack()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 28, height: 28)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(tab.canGoBack ? .primary : .quaternary)
-            .disabled(!tab.canGoBack)
-            .keyboardShortcut("[", modifiers: .command)
-            .accessibilityLabel("Back")
 
-            Button {
+            navButton(
+                systemImage: "chevron.right",
+                label: "Forward",
+                enabled: tab.canGoForward,
+                shortcut: "]"
+            ) {
                 tab.goForward()
-            } label: {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 28, height: 28)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(tab.canGoForward ? .primary : .quaternary)
-            .disabled(!tab.canGoForward)
-            .keyboardShortcut("]", modifiers: .command)
-            .accessibilityLabel("Forward")
+
+            navButton(
+                systemImage: "arrow.clockwise",
+                label: "Reload",
+                enabled: tab.url != nil,
+                shortcut: "r"
+            ) {
+                tab.reload()
+            }
 
             HStack(spacing: 6) {
                 TextField("URL or host file path", text: $addressText)
@@ -152,6 +156,25 @@ struct WebTabView: View {
         .padding(.horizontal, 10)
         .frame(height: 40)
         .background(Color(.secondarySystemBackground).opacity(0.5))
+    }
+
+    private func navButton(
+        systemImage: String,
+        label: String,
+        enabled: Bool,
+        shortcut: KeyEquivalent,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(enabled ? Color.primary : Color.secondary)
+                .frame(width: 28, height: 28)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .keyboardShortcut(shortcut, modifiers: .command)
+        .accessibilityLabel(label)
     }
 
     private var progressLine: some View {

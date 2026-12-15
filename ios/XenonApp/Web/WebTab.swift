@@ -73,6 +73,7 @@ final class WebTab: NSObject, Identifiable {
     func navigate(to input: String) -> Bool {
         guard let target = WebAddress.resolve(input) else { return false }
         navigationError = nil
+        url = target.url
         if case .hostFile(let hostURL) = target {
             pendingProgrammaticURL = hostURL
         } else {
@@ -80,6 +81,15 @@ final class WebTab: NSObject, Identifiable {
         }
         webView.load(URLRequest(url: target.url))
         return true
+    }
+
+    func reload() {
+        navigationError = nil
+        if webView.url != nil {
+            webView.reload()
+        } else if let url {
+            navigate(to: WebAddress.display(url))
+        }
     }
 
     func goBack() {
@@ -103,7 +113,11 @@ final class WebTab: NSObject, Identifiable {
     private func installObservers() {
         observations = [
             webView.observe(\.url, options: [.new]) { [weak self] wv, _ in
-                Task { @MainActor [weak self] in self?.url = wv.url }
+                Task { @MainActor [weak self] in
+                    if let next = wv.url {
+                        self?.url = next
+                    }
+                }
             },
             webView.observe(\.title, options: [.new]) { [weak self] wv, _ in
                 Task { @MainActor [weak self] in self?.pageTitle = wv.title }
@@ -156,6 +170,18 @@ extension WebTab: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         navigationError = nil
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if let current = webView.url {
+            url = current
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let current = webView.url {
+            url = current
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -242,6 +268,7 @@ private final class HostSchemeHandler: NSObject, WKURLSchemeHandler {
                     headerFields: [
                         "Content-Type": contentType,
                         "Content-Length": "\(raw.data.count)",
+                        "Cache-Control": "no-store",
                         "Access-Control-Allow-Origin": "*",
                     ]
                 )!
