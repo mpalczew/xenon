@@ -84,11 +84,12 @@ final class WebTab: NSObject, Identifiable {
     }
 
     func reload() {
+        let hadError = navigationError != nil
         navigationError = nil
-        if webView.url != nil {
-            webView.reload()
-        } else if let url {
+        if let url, hadError || webView.url == nil {
             navigate(to: WebAddress.display(url))
+        } else if webView.url != nil {
+            webView.reload()
         }
     }
 
