@@ -50,8 +50,11 @@ fn install_zoom(scroller: &gtk::ScrolledWindow, picture: &gtk::Picture) {
     let anchors: [Anchor; 2] = Default::default();
     let gesture = gtk::GestureZoom::new();
     gesture.connect_begin({
-        let (scroller, picture, start) = (scroller.clone(), picture.clone(), start.clone());
+        let (scroller, picture, start) = (scroller.downgrade(), picture.downgrade(), start.clone());
         move |_, _| {
+            let (Some(scroller), Some(picture)) = (scroller.upgrade(), picture.upgrade()) else {
+                return;
+            };
             if let Some((iw, ih)) = intrinsic(&picture) {
                 start.set(shown(&scroller, &picture, iw, ih));
             }
@@ -59,12 +62,15 @@ fn install_zoom(scroller: &gtk::ScrolledWindow, picture: &gtk::Picture) {
     });
     gesture.connect_scale_changed({
         let (scroller, picture, start, anchors) = (
-            scroller.clone(),
-            picture.clone(),
+            scroller.downgrade(),
+            picture.downgrade(),
             start.clone(),
             anchors.clone(),
         );
         move |gesture, delta| {
+            let (Some(scroller), Some(picture)) = (scroller.upgrade(), picture.upgrade()) else {
+                return;
+            };
             let Some((iw, ih)) = intrinsic(&picture) else {
                 return;
             };

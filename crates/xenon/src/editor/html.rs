@@ -9,6 +9,10 @@ use super::EditorView;
 use crate::app::App;
 use crate::commands::Cmd;
 
+thread_local! {
+    static EPHEMERAL_SESSION: webkit6::NetworkSession = webkit6::NetworkSession::new_ephemeral();
+}
+
 pub(crate) fn is_html(path: &Path) -> bool {
     gio::content_type_guess(Some(path), None::<&[u8]>).0 == "text/html"
 }
@@ -66,7 +70,7 @@ impl HtmlPreview {
         let settings = webkit6::Settings::new();
         settings.set_allow_file_access_from_file_urls(false);
         settings.set_allow_universal_access_from_file_urls(false);
-        let session = webkit6::NetworkSession::new_ephemeral();
+        let session = EPHEMERAL_SESSION.with(Clone::clone);
         let web = webkit6::WebView::builder()
             .network_session(&session)
             .settings(&settings)
@@ -134,6 +138,12 @@ impl HtmlPreview {
 impl EditorView {
     pub(super) fn connect_html(self: &Rc<Self>) {
         let Some(html) = &self.html else { return };
+        let weak = Rc::downgrade(self);
+        crate::web::suspend_when_hidden(&html.web, true, move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.refresh_html();
+            }
+        });
         let weak = Rc::downgrade(self);
         html.switch.connect_active_name_notify(move |switch| {
             let Some(this) = weak.upgrade() else { return };

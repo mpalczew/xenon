@@ -188,9 +188,7 @@ impl EditorView {
         editor.root.add_controller(keys);
         editor.buffer.set_modified(false);
         editor.watch_disk();
-        if editor.is_html_preview() {
-            editor.refresh_html();
-        } else {
+        if !editor.is_html_preview() {
             editor.load();
         }
         editor

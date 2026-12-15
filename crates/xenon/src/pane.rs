@@ -79,11 +79,13 @@ impl PaneView {
         this.root.add_controller(focus);
         let click = gtk::GestureClick::new();
         click.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let (weak, inner) = (Rc::downgrade(app), body.clone());
+        let (weak, inner) = (Rc::downgrade(app), body.downgrade());
         click.connect_pressed(move |_, _, _, _| {
             let inner = inner.clone();
             defer(&weak, move |app| {
-                if !focus_inside(&inner) {
+                if let Some(inner) = inner.upgrade()
+                    && !focus_inside(&inner)
+                {
                     inner.child_focus(gtk::DirectionType::TabForward);
                 }
                 app.pane_focused(ws, pane);
@@ -212,16 +214,17 @@ impl PaneView {
         menu.append_section(None, &many);
         self.view.set_menu_model(Some(&menu));
 
-        let clicked: Rc<RefCell<Option<adw::TabPage>>> = Rc::default();
+        let clicked = glib::WeakRef::<adw::TabPage>::new();
         let group = gio::SimpleActionGroup::new();
         let ws = self.ws;
         for name in ["close", "close-others", "close-left", "close-right"] {
             let action = gio::SimpleAction::new(name, None);
-            let (weak, view, clicked) = (Rc::downgrade(app), self.view.clone(), clicked.clone());
+            let (weak, view, clicked) =
+                (Rc::downgrade(app), self.view.downgrade(), clicked.clone());
             action.connect_activate(move |_, _| {
                 let (view, clicked) = (view.clone(), clicked.clone());
                 defer(&weak, move |app| {
-                    let Some(page) = clicked.borrow().clone() else {
+                    let (Some(view), Some(page)) = (view.upgrade(), clicked.upgrade()) else {
                         return;
                     };
                     let at = view.page_position(&page);
@@ -242,12 +245,16 @@ impl PaneView {
         // The menu pops up from the tab bar, a sibling of the view, so the
         // actions go on the box holding both.
         self.root.insert_action_group("tab", Some(&group));
+        let group = group.downgrade();
         // sync: answer or ordering before return: the view pops the menu up right after this returns, so the clicked page and enabled items must be set first.
         self.view.connect_setup_menu(move |view, page| {
             // The view resets to no page as the menu closes; keep the
             // clicked one so an item picked from the menu still finds it.
             let Some(page) = page else { return };
-            clicked.replace(Some(page.clone()));
+            clicked.set(Some(page));
+            let Some(group) = group.upgrade() else {
+                return;
+            };
             let (at, n) = (view.page_position(page), view.n_pages());
             let enable = |name: &str, on: bool| {
                 if let Some(action) = group

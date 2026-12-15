@@ -1,3 +1,4 @@
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -6,6 +7,55 @@ use webkit6::prelude::*;
 use xenon_core::{TabId, WorkspaceId};
 
 use crate::app::{App, defer};
+
+const SUSPEND_AFTER_SECS: u32 = 30;
+
+pub(crate) fn suspend_when_hidden(
+    web: &webkit6::WebView,
+    start_suspended: bool,
+    on_resume: impl Fn(&webkit6::WebView) + 'static,
+) {
+    let timer: Rc<RefCell<Option<glib::SourceId>>> = Rc::default();
+    let suspended = Rc::new(Cell::new(start_suspended));
+    let on_resume: Rc<dyn Fn(&webkit6::WebView)> = Rc::new(on_resume);
+
+    let (timer_u, suspended_u) = (timer.clone(), suspended.clone());
+    web.connect_unmap(move |web| {
+        if let Some(id) = timer_u.borrow_mut().take() {
+            id.remove();
+        }
+        let (weak, timer_t, suspended_t) = (web.downgrade(), timer_u.clone(), suspended_u.clone());
+        let id = glib::timeout_add_seconds_local_once(SUSPEND_AFTER_SECS, move || {
+            timer_t.borrow_mut().take();
+            if let Some(web) = weak.upgrade()
+                && !web.is_mapped()
+                && web.uri().is_some()
+            {
+                suspended_t.set(true);
+                web.terminate_web_process();
+            }
+        });
+        *timer_u.borrow_mut() = Some(id);
+    });
+
+    web.connect_map(move |web| {
+        if let Some(id) = timer.borrow_mut().take() {
+            id.remove();
+        }
+        if suspended.get() {
+            let (weak, suspended, on_resume) =
+                (web.downgrade(), suspended.clone(), on_resume.clone());
+            glib::idle_add_local_once(move || {
+                if let Some(web) = weak.upgrade()
+                    && web.is_mapped()
+                    && suspended.replace(false)
+                {
+                    on_resume(&web);
+                }
+            });
+        }
+    });
+}
 
 fn typed_uri(text: &str) -> Option<String> {
     let text = text.trim();
@@ -199,10 +249,17 @@ pub(crate) fn body(app: &Rc<App>, ws: WorkspaceId, tab: TabId, uri: Option<&str>
         None
     });
 
-    if let Some(uri) = uri {
+    let pending: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(uri.map(str::to_string)));
+    if uri.is_some() {
         root.set_focus_child(Some(&web));
-        web.load_uri(uri);
     }
+    suspend_when_hidden(&web, uri.is_some(), move |web| {
+        if let Some(uri) = pending.borrow_mut().take() {
+            web.load_uri(&uri);
+        } else if web.uri().is_some() {
+            web.reload();
+        }
+    });
     root.upcast()
 }
 
