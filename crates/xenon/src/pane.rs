@@ -26,16 +26,29 @@ pub(crate) struct TabNotes<'a> {
     pub older: Option<&'a str>,
 }
 
+fn bar_button(cmd: Cmd) -> gtk::Button {
+    let button = gtk::Button::from_icon_name(cmd.icon());
+    button.add_css_class("flat");
+    button.set_tooltip_text(Some(&cmd.tip()));
+    button.set_focusable(false);
+    button
+}
+
 impl PaneView {
     pub(crate) fn new(app: &Rc<App>, ws: WorkspaceId, pane: PaneId) -> Rc<Self> {
-        let add = gtk::Button::from_icon_name(Cmd::NewTerminal.icon());
-        add.add_css_class("flat");
-        add.set_tooltip_text(Some(&Cmd::NewTerminal.tip()));
-        add.set_focusable(false);
+        let add = bar_button(Cmd::NewTerminal);
         let weak = Rc::downgrade(app);
         add.connect_clicked(move |_| {
             defer(&weak, move |app| app.new_terminal_in(ws, pane));
         });
+        let web = bar_button(Cmd::OpenUrl);
+        let weak = Rc::downgrade(app);
+        web.connect_clicked(move |_| {
+            defer(&weak, move |app| app.open_url_in(ws, pane));
+        });
+        let actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        actions.append(&add);
+        actions.append(&web);
         let view = adw::TabView::new();
         view.set_shortcuts(
             adw::TabViewShortcuts::CONTROL_TAB | adw::TabViewShortcuts::CONTROL_SHIFT_TAB,
@@ -46,7 +59,7 @@ impl PaneView {
         bar.set_view(Some(&view));
         bar.set_autohide(false);
         bar.set_expand_tabs(false);
-        bar.set_end_action_widget(Some(&add));
+        bar.set_end_action_widget(Some(&actions));
         bar.add_css_class("inline");
         let stack = gtk::Stack::new();
         stack.set_vexpand(true);

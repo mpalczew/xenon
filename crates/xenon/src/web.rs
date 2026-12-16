@@ -4,7 +4,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use webkit6::prelude::*;
-use xenon_core::{TabId, WorkspaceId};
+use xenon_core::{PaneId, TabId, WorkspaceId};
 
 use crate::app::{App, defer};
 
@@ -74,7 +74,25 @@ fn nav_button(icon: &str, action: &str) -> gtk::Button {
     button
 }
 
+fn ensure_cookies() {
+    thread_local! {
+        static CONFIGURED: Cell<bool> = const { Cell::new(false) };
+    }
+    if CONFIGURED.with(|c| c.replace(true)) {
+        return;
+    }
+    if let Some(cookies) = webkit6::NetworkSession::default().and_then(|s| s.cookie_manager()) {
+        let dir = xenon_store::data_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("cookies.sqlite");
+        if let Some(path) = path.to_str() {
+            cookies.set_persistent_storage(path, webkit6::CookiePersistentStorage::Sqlite);
+        }
+    }
+}
+
 pub(crate) fn body(app: &Rc<App>, ws: WorkspaceId, tab: TabId, uri: Option<&str>) -> gtk::Widget {
+    ensure_cookies();
     let web = webkit6::WebView::new();
     web.set_vexpand(true);
 
@@ -267,6 +285,13 @@ impl App {
     pub(crate) fn open_url(self: &Rc<Self>, ws: WorkspaceId, uri: Option<String>) {
         self.model.borrow_mut().open_web(ws, uri);
         self.changed(ws);
+    }
+
+    pub(crate) fn open_url_in(self: &Rc<Self>, ws: WorkspaceId, pane: PaneId) {
+        if let Some(space) = self.model.borrow_mut().spaces.get_mut(&ws) {
+            space.content.focused = Some(pane);
+        }
+        self.open_url(ws, None);
     }
 
     fn web_page(self: &Rc<Self>, ws: WorkspaceId, tab: TabId, uri: Option<String>, title: String) {
