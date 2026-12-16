@@ -6,6 +6,7 @@ use vte::prelude::*;
 use xenon_core::{PaneId, ParkOutcome, SplitAxis, TabId, WorkspaceId};
 
 use crate::app::App;
+use crate::model::TabKind;
 use crate::model_tabs::SplitResult;
 
 impl App {
@@ -146,6 +147,25 @@ impl App {
         };
         let others = self.model.borrow().other_tabs(ws);
         self.close_tabs(ws, others);
+    }
+
+    pub(crate) fn reopen_closed_tab(self: &Rc<Self>) {
+        let Some(ws) = self.model.borrow().active() else {
+            return;
+        };
+        let reopened = self
+            .model
+            .borrow_mut()
+            .reopen_closed_tab(ws, |kind| match kind {
+                TabKind::Editor { path } => path.exists(),
+                _ => true,
+            });
+        if let Some(kind) = reopened {
+            if let TabKind::Editor { path } = kind {
+                self.touch_recent(ws, &path);
+            }
+            self.changed(ws);
+        }
     }
 
     pub(crate) fn select_tab_ui(self: &Rc<Self>, ws: WorkspaceId, tab: TabId) {

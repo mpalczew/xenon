@@ -2,7 +2,9 @@ use xenon_core::{
     CloseOutcome, DropEdge, PaneId, PaneLeaf, PaneTree, ParkOutcome, SplitAxis, TabId, WorkspaceId,
 };
 
-use crate::model::{Model, Tab, TabKind};
+use crate::model::{ClosedTab, Model, Tab, TabKind};
+
+const CLOSED_TAB_LIMIT: usize = 50;
 
 pub(crate) enum SplitResult {
     Done,
@@ -226,7 +228,30 @@ impl Model {
     }
 
     pub(crate) fn close_tab(&mut self, ws: WorkspaceId, tab: TabId) -> Option<CloseOutcome> {
+        let closed = self.spaces.get(&ws).and_then(|space| {
+            let (pane, index) = space.content.find_tab(tab)?;
+            let kind = space
+                .content
+                .root
+                .as_ref()?
+                .find_leaf(pane)?
+                .tabs
+                .get(index)?
+                .kind
+                .clone();
+            Some(ClosedTab { pane, kind })
+        });
         let outcome = self.space_content(ws)?.close_tab(tab);
+        if outcome.is_some()
+            && let Some(closed) = closed
+            && let Some(space) = self.spaces.get_mut(&ws)
+        {
+            space.closed_tabs.push(closed);
+            if space.closed_tabs.len() > CLOSED_TAB_LIMIT {
+                let drop = space.closed_tabs.len() - CLOSED_TAB_LIMIT;
+                space.closed_tabs.drain(..drop);
+            }
+        }
         self.status.remove(&(ws, tab));
         outcome
     }

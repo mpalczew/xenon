@@ -160,6 +160,10 @@ commands! {
         label: "Close Other Tabs", keys: &["<Control><Alt><Shift>w"],
         ..Spec::run(|a| a.close_other_tabs())
     },
+    ReopenTab = "reopen-tab" => Spec {
+        label: "Reopen Closed Tab", keys: &["<Control><Shift>t"],
+        ..Spec::run(|a| a.reopen_closed_tab())
+    },
     NextTab = "next-tab" => Spec {
         label: "Next Tab",
         keys: &["<Control>Tab", "<Control>braceright", "<Control><Shift>bracketright"],

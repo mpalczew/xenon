@@ -115,10 +115,17 @@ fn host_port(uri: &str) -> Option<String> {
     })
 }
 
+#[derive(Clone)]
+pub(crate) struct ClosedTab {
+    pub pane: xenon_core::PaneId,
+    pub kind: TabKind,
+}
+
 pub(crate) struct Space {
     pub content: PaneContent<Tab>,
     pub saved: SessionState,
     pub live: bool,
+    pub closed_tabs: Vec<ClosedTab>,
 }
 
 pub(crate) struct Model {
@@ -143,6 +150,7 @@ impl Model {
                     content: PaneContent::default(),
                     saved,
                     live: false,
+                    closed_tabs: Vec::new(),
                 };
                 (rec.id, space)
             })
@@ -217,6 +225,7 @@ impl Model {
                 content: PaneContent::default(),
                 saved,
                 live: false,
+                closed_tabs: Vec::new(),
             },
         );
         id
@@ -291,6 +300,39 @@ impl Model {
         let n = list.len() as isize;
         let next = (current as isize + delta).rem_euclid(n);
         list.get(next as usize).map(|r| r.id)
+    }
+
+    pub(crate) fn reopen_closed_tab(
+        &mut self,
+        ws: WorkspaceId,
+        accept: impl Fn(&TabKind) -> bool,
+    ) -> Option<TabKind> {
+        let closed = {
+            let closed_tabs = &mut self.spaces.get_mut(&ws)?.closed_tabs;
+            loop {
+                let entry = closed_tabs.pop()?;
+                if accept(&entry.kind) {
+                    break entry;
+                }
+            }
+        };
+        if let Some(content) = self.space_content(ws)
+            && content
+                .root
+                .as_ref()
+                .and_then(|r| r.find_leaf(closed.pane))
+                .is_some()
+        {
+            content.focused = Some(closed.pane);
+        }
+        let kind = closed.kind.clone();
+        let opened = match closed.kind {
+            TabKind::Terminal => self.new_terminal(ws),
+            TabKind::Editor { path } => self.open_editor(ws, &path),
+            TabKind::Diff { path } => self.open_diff(ws, &path).map(|(id, _)| id),
+            TabKind::Web { uri } => self.open_web(ws, uri),
+        };
+        opened.map(|_| kind)
     }
 }
 
