@@ -308,10 +308,29 @@ impl Model {
         accept: impl Fn(&TabKind) -> bool,
     ) -> Option<TabKind> {
         let closed = {
-            let closed_tabs = &mut self.spaces.get_mut(&ws)?.closed_tabs;
+            let space = self.spaces.get_mut(&ws)?;
             loop {
-                let entry = closed_tabs.pop()?;
-                if accept(&entry.kind) {
+                let entry = space.closed_tabs.pop()?;
+                let already_open =
+                    matches!(&entry.kind, TabKind::Editor { .. } | TabKind::Diff { .. })
+                        && space.content.root.as_ref().is_some_and(|root| {
+                            let mut found = false;
+                            root.for_each_leaf(&mut |leaf| {
+                                if leaf.tabs.iter().any(|t| match (&t.kind, &entry.kind) {
+                                    (TabKind::Editor { path: a }, TabKind::Editor { path: b }) => {
+                                        a == b
+                                    }
+                                    (TabKind::Diff { path: a }, TabKind::Diff { path: b }) => {
+                                        a == b
+                                    }
+                                    _ => false,
+                                }) {
+                                    found = true;
+                                }
+                            });
+                            found
+                        });
+                if !already_open && accept(&entry.kind) {
                     break entry;
                 }
             }

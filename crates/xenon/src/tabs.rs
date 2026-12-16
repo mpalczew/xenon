@@ -153,11 +153,15 @@ impl App {
         let Some(ws) = self.model.borrow().active() else {
             return;
         };
+        let git_status = self.git.status_of(ws);
         let reopened = self
             .model
             .borrow_mut()
             .reopen_closed_tab(ws, |kind| match kind {
                 TabKind::Editor { path } => path.exists(),
+                TabKind::Diff { path } => git_status
+                    .as_ref()
+                    .is_some_and(|s| s.files.iter().any(|f| &f.path == path)),
                 _ => true,
             });
         if let Some(kind) = reopened {
