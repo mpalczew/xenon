@@ -51,7 +51,11 @@ impl Model {
         Some(id)
     }
 
-    fn find_tab_where(&mut self, ws: WorkspaceId, matches: impl Fn(&Tab) -> bool) -> Option<TabId> {
+    pub(super) fn find_tab_where(
+        &mut self,
+        ws: WorkspaceId,
+        matches: impl Fn(&Tab) -> bool,
+    ) -> Option<TabId> {
         let content = self.space_content(ws)?;
         let mut found = None;
         if let Some(root) = content.root.as_ref() {

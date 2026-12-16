@@ -161,7 +161,7 @@ impl App {
                 TabKind::Editor { path } => path.exists(),
                 TabKind::Diff { path } => git_status
                     .as_ref()
-                    .is_some_and(|s| s.files.iter().any(|f| &f.path == path)),
+                    .is_none_or(|s| s.files.iter().any(|f| &f.path == path)),
                 _ => true,
             });
         if let Some(kind) = reopened {

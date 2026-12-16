@@ -307,32 +307,25 @@ impl Model {
         ws: WorkspaceId,
         accept: impl Fn(&TabKind) -> bool,
     ) -> Option<TabKind> {
-        let closed = {
-            let space = self.spaces.get_mut(&ws)?;
-            loop {
-                let entry = space.closed_tabs.pop()?;
-                let already_open =
-                    matches!(&entry.kind, TabKind::Editor { .. } | TabKind::Diff { .. })
-                        && space.content.root.as_ref().is_some_and(|root| {
-                            let mut found = false;
-                            root.for_each_leaf(&mut |leaf| {
-                                if leaf.tabs.iter().any(|t| match (&t.kind, &entry.kind) {
-                                    (TabKind::Editor { path: a }, TabKind::Editor { path: b }) => {
-                                        a == b
-                                    }
-                                    (TabKind::Diff { path: a }, TabKind::Diff { path: b }) => {
-                                        a == b
-                                    }
-                                    _ => false,
-                                }) {
-                                    found = true;
-                                }
-                            });
-                            found
-                        });
-                if !already_open && accept(&entry.kind) {
-                    break entry;
-                }
+        let closed = loop {
+            let entry = self.spaces.get_mut(&ws)?.closed_tabs.pop()?;
+            let already_open = match &entry.kind {
+                TabKind::Editor { path } => self
+                    .find_tab_where(
+                        ws,
+                        |t| matches!(&t.kind, TabKind::Editor { path: p } if p == path),
+                    )
+                    .is_some(),
+                TabKind::Diff { path } => self
+                    .find_tab_where(
+                        ws,
+                        |t| matches!(&t.kind, TabKind::Diff { path: p } if p == path),
+                    )
+                    .is_some(),
+                TabKind::Terminal | TabKind::Web { .. } => false,
+            };
+            if !already_open && accept(&entry.kind) {
+                break entry;
             }
         };
         if let Some(content) = self.space_content(ws)
