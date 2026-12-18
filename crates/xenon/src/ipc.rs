@@ -142,4 +142,27 @@ impl App {
             model.split(ws, SplitAxis::Horizontal);
         }
     }
+
+    pub(crate) fn focus_other_pane(&self, ws: WorkspaceId, from_tab: Option<xenon_core::TabId>) {
+        let mut model = self.model.borrow_mut();
+        let Some(content) = model.spaces.get_mut(&ws).map(|s| &mut s.content) else {
+            return;
+        };
+        let leaves = content.leaf_ids();
+        if leaves.len() <= 1 {
+            return;
+        }
+        let source = from_tab
+            .and_then(|id| content.find_tab(id).map(|(pane, _)| pane))
+            .or(content.focused);
+        let Some(source) = source else {
+            return;
+        };
+        if content.focused != Some(source) {
+            return;
+        }
+        if let Some(pos) = leaves.iter().position(|&p| p == source) {
+            content.focused = Some(leaves[(pos + 1) % leaves.len()]);
+        }
+    }
 }

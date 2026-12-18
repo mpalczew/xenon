@@ -130,22 +130,43 @@ impl App {
         let Some(root) = self.model.borrow().rec(ws).map(|r| r.root.clone()) else {
             return;
         };
-        self.run_opening(ws, decide(text, &view.live_cwd(), &root));
+        self.run_opening_from(ws, Some(tab), decide(text, &view.live_cwd(), &root));
     }
 
     pub(crate) fn run_opening(self: &Rc<Self>, ws: WorkspaceId, opening: Opening) {
+        self.run_opening_from(ws, None, opening);
+    }
+
+    fn run_opening_from(
+        self: &Rc<Self>,
+        ws: WorkspaceId,
+        from_tab: Option<TabId>,
+        opening: Opening,
+    ) {
         match opening {
-            Opening::Web(url) => self.open_url(ws, Some(url)),
+            Opening::Web(url) => {
+                self.focus_other_pane(ws, from_tab);
+                self.open_url(ws, Some(url));
+            }
             Opening::Launch(url) => self.launch(&url),
             Opening::Missing(path) => self.toast(&format!("Not found: {}", path.display())),
             Opening::Reveal(dir) => self.reveal_dir(&dir),
-            Opening::Editor(path, line) => self.open_file_at(ws, &path, line, 1),
+            Opening::Editor(path, line) => {
+                self.focus_other_pane(ws, from_tab);
+                self.open_file_at(ws, &path, line, 1);
+            }
             Opening::Default(path) => self.open_file(&path),
-            Opening::Search(reference, line) => self.search_link(ws, reference, line),
+            Opening::Search(reference, line) => self.search_link(ws, from_tab, reference, line),
         }
     }
 
-    fn search_link(self: &Rc<Self>, ws: WorkspaceId, reference: String, line: Option<u32>) {
+    fn search_link(
+        self: &Rc<Self>,
+        ws: WorkspaceId,
+        from_tab: Option<TabId>,
+        reference: String,
+        line: Option<u32>,
+    ) {
         let Some(root) = self.model.borrow().rec(ws).map(|r| r.root.clone()) else {
             return;
         };
@@ -180,7 +201,7 @@ impl App {
             let Some(app) = weak.upgrade() else { return };
             match found.as_slice() {
                 [] => app.toast(&format!("Not found: {reference}")),
-                [one] => app.run_opening(ws, opening_for(root.join(one), line)),
+                [one] => app.run_opening_from(ws, from_tab, opening_for(root.join(one), line)),
                 _ => app.open_finder_with(&reference),
             }
         });
