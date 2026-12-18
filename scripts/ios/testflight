@@ -122,11 +122,12 @@ when "public-beta"
     puts "created Public Beta group #{group["id"]}"
   end
   _, builds = api.call(:get, "/v1/builds?filter[app]=#{app_id}&filter[processingState]=VALID&sort=-uploadedDate&limit=1")
-  if (build = (builds["data"] || []).first)
-    api.call(:post, "/v1/betaGroups/#{group["id"]}/relationships/builds", {
-      data: [{ type: "builds", id: build["id"] }]
-    })
-  end
+  build = (builds["data"] || []).first
+  abort "no VALID build found for app #{app_id}" if build.nil?
+  code, res = api.call(:post, "/v1/betaGroups/#{group["id"]}/relationships/builds", {
+    data: [{ type: "builds", id: build["id"] }]
+  })
+  abort "attach build to Public Beta failed #{code}: #{res}" unless code == 204 || code == 409
   link = group.dig("attributes", "publicLink")
   puts link && !link.empty? ? "PUBLIC_TESTFLIGHT_URL=#{link}" : "PUBLIC_TESTFLIGHT_STATUS=pending_beta_review group=#{group["id"]}"
 end
