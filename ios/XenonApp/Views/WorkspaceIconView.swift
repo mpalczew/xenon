@@ -11,12 +11,12 @@ final class WorkspaceIconStore {
     private static let ttl: TimeInterval = 60
 
     private enum Entry {
-        case loading
         case image(UIImage, Date)
         case missing(Date)
     }
 
     private var cache: [String: Entry] = [:]
+    private var inFlight: Set<String> = []
 
     func image(for key: String) -> UIImage? {
         if case .image(let img, _) = cache[key] {
@@ -28,10 +28,11 @@ final class WorkspaceIconStore {
     func loadIfNeeded(session: XenonSession, workspaceID: WorkspaceID) async {
         let hostKey = session.activeHost?.id.rawValue.uuidString ?? "none"
         let key = "\(hostKey)::\(workspaceID.rawValue)"
+        if inFlight.contains(key) {
+            return
+        }
         let now = Date()
         switch cache[key] {
-        case .loading:
-            return
         case .image(_, let at) where now.timeIntervalSince(at) < Self.ttl:
             return
         case .missing(let at) where now.timeIntervalSince(at) < Self.ttl:
@@ -39,13 +40,12 @@ final class WorkspaceIconStore {
         default:
             break
         }
-        let previous = cache[key]
-        cache[key] = .loading
+        inFlight.insert(key)
+        defer { inFlight.remove(key) }
         let fetched: RawHostFile?
         do {
             fetched = try await session.fetchWorkspaceIcon(workspaceID: workspaceID)
         } catch {
-            cache[key] = previous
             return
         }
         guard let raw = fetched else {
