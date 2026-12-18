@@ -274,13 +274,15 @@ impl Sidebar {
                 &xenon_core::shorten_home(&rec.display_root()),
             );
             line.stack();
-            let (glyph, has_art) = project_icon::widget(&rec.root, &rec.name, 22);
+            let (glyph, has_art) = project_icon::widget(&rec.root, &rec.name, 24);
             let badge = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             badge.add_css_class("xws-badge");
             if has_art {
                 badge.add_css_class("xws-badge-art");
             }
-            badge.set_size_request(22, 22);
+            badge.set_size_request(24, 24);
+            badge.set_hexpand(false);
+            badge.set_vexpand(false);
             badge.set_valign(gtk::Align::Center);
             badge.set_halign(gtk::Align::Center);
             badge.append(&glyph);

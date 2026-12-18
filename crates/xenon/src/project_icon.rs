@@ -94,20 +94,26 @@ pub(crate) fn monogram(name: &str) -> String {
 
 pub(crate) fn widget(root: &Path, name: &str, size: i32) -> (gtk::Widget, bool) {
     if let Some(path) = resolve(root) {
-        let pic = gtk::Picture::for_filename(&path);
-        pic.set_content_fit(gtk::ContentFit::Cover);
-        pic.set_can_shrink(true);
-        pic.set_size_request(size, size);
+        let img = gtk::Image::from_file(&path);
+        img.set_pixel_size(size);
+        img.set_halign(gtk::Align::Center);
+        img.set_valign(gtk::Align::Center);
         let frame = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         frame.add_css_class("xws-art");
         frame.set_size_request(size, size);
         frame.set_overflow(gtk::Overflow::Hidden);
         frame.set_halign(gtk::Align::Center);
         frame.set_valign(gtk::Align::Center);
-        frame.append(&pic);
+        frame.append(&img);
         return (frame.upcast(), true);
     }
     let label = gtk::Label::new(Some(&monogram(name)));
     label.add_css_class(if size >= 32 { "xrail-mono" } else { "xws-mono" });
+    label.set_hexpand(true);
+    label.set_vexpand(true);
+    label.set_halign(gtk::Align::Center);
+    label.set_valign(gtk::Align::Center);
+    label.set_xalign(0.5);
+    label.set_yalign(0.5);
     (label.upcast(), false)
 }

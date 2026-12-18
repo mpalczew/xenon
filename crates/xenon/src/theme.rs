@@ -44,10 +44,10 @@ listbox.xworkspaces > row.xdragging { opacity: 0.45; }
 .xrail-tile.xrail-art { background: transparent; }
 .xrail-tile.xrail-art.active { background: transparent; box-shadow: 0 0 0 2px @sidebar_bg_color, 0 0 0 4px @accent_bg_color; }
 .xrail-tile.xrail-art .xws-art { border-radius: 10px; }
-.xws-badge { min-width: 22px; min-height: 22px; border-radius: 6px; background: alpha(currentColor, 0.08); }
+.xws-badge { min-width: 24px; min-height: 24px; border-radius: 6px; background: alpha(currentColor, 0.08); }
 .xws-badge.xws-badge-art { background: transparent; }
 .xws-badge .xws-art { border-radius: 6px; }
-.xws-mono { font-size: 10px; font-weight: 700; }
+.xws-mono { font-size: 11px; font-weight: 700; }
 .xrail-mono { font-size: 12px; font-weight: 600; }
 .xrail-dot { min-width: 8px; min-height: 8px; border-radius: 99px; }
 .xrail-dot.accent { background: @accent_color; }
