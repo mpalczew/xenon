@@ -105,6 +105,13 @@ impl Rail {
         self.expanded.get()
     }
 
+    pub(crate) fn is_animating(&self) -> bool {
+        self.anim
+            .borrow()
+            .as_ref()
+            .is_some_and(|a| a.state() == adw::AnimationState::Playing)
+    }
+
     pub(crate) fn set_saved_width(&self, width: i32) {
         self.saved_width.set(width.clamp(140, 480));
     }

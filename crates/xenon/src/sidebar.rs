@@ -167,6 +167,10 @@ impl Sidebar {
         self.rail.is_expanded()
     }
 
+    pub(crate) fn is_animating(&self) -> bool {
+        self.rail.is_animating()
+    }
+
     pub(crate) fn set_saved_width(&self, width: i32) {
         self.rail.set_saved_width(width);
     }

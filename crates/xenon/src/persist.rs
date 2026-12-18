@@ -73,14 +73,14 @@ impl App {
             WindowState::Windowed
         };
         let sidebar = self.split.position();
-        let expanded = self.sidebar.is_expanded();
+        let save_sidebar = self.sidebar.is_expanded() && !self.sidebar.is_animating();
         let result = xenon_store::update_settings(|s| {
             if w > 0 && h > 0 && !self.win.is_maximized() {
                 s.window = Some(WindowGeometry::new(w as f32, h as f32, state));
             } else if let Some(g) = s.window.as_mut() {
                 g.state = state;
             }
-            if expanded && sidebar > 100 {
+            if save_sidebar && sidebar > 100 {
                 s.sidebar_width = sidebar as f32;
             }
         });
