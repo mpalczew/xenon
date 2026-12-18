@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
@@ -67,14 +67,25 @@ fn is_icon_event(file: &gio::File) -> bool {
 
 #[derive(Default)]
 pub(crate) struct Watcher {
-    monitors: RefCell<Vec<gio::FileMonitor>>,
+    monitors: RefCell<HashMap<PathBuf, gio::FileMonitor>>,
     pending: Rc<Cell<bool>>,
 }
 
 impl Watcher {
     pub(crate) fn watch(&self, model: &Model, app: &Weak<App>) {
+        let mut desired: Vec<(PathBuf, PathBuf)> = Vec::new();
+        for rec in &model.registry.workspaces {
+            if rec.root.is_dir() {
+                desired.push((rec.root.clone(), rec.root.clone()));
+            }
+            let xenon_dir = rec.root.join(".xenon");
+            if xenon_dir.is_dir() {
+                desired.push((xenon_dir, rec.root.clone()));
+            }
+        }
+        let wanted: HashSet<PathBuf> = desired.iter().map(|(d, _)| d.clone()).collect();
         let mut monitors = self.monitors.borrow_mut();
-        monitors.clear();
+        monitors.retain(|dir, _| wanted.contains(dir));
         let weak = app.clone();
         let pending = self.pending.clone();
         let on_change: Rc<dyn Fn()> = Rc::new(move || {
@@ -89,51 +100,46 @@ impl Watcher {
                 app.sidebar.paint(&model, &app.git);
             });
         });
-        for rec in &model.registry.workspaces {
-            monitors.extend(watch_root(&rec.root, on_change.clone()));
+        for (dir, root) in desired {
+            if monitors.contains_key(&dir) {
+                continue;
+            }
+            if let Some(mon) = watch_dir(&dir, &root, on_change.clone()) {
+                monitors.insert(dir, mon);
+            }
         }
     }
 }
 
-fn watch_root(root: &Path, on_change: Rc<dyn Fn()>) -> Vec<gio::FileMonitor> {
-    let mut monitors = Vec::new();
-    for dir in [root.to_path_buf(), root.join(".xenon")] {
-        if !dir.is_dir() {
-            continue;
+fn watch_dir(dir: &Path, root: &Path, on_change: Rc<dyn Fn()>) -> Option<gio::FileMonitor> {
+    let mon = gio::File::for_path(dir)
+        .monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
+        .ok()?;
+    let root_owned = root.to_path_buf();
+    mon.connect_changed(move |_, file, other, event| {
+        let relevant = matches!(
+            event,
+            gio::FileMonitorEvent::Created
+                | gio::FileMonitorEvent::Deleted
+                | gio::FileMonitorEvent::ChangesDoneHint
+                | gio::FileMonitorEvent::MovedIn
+                | gio::FileMonitorEvent::MovedOut
+                | gio::FileMonitorEvent::Renamed
+        );
+        if !relevant {
+            return;
         }
-        let Ok(mon) = gio::File::for_path(&dir)
-            .monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
-        else {
-            continue;
-        };
-        let root_owned = root.to_path_buf();
+        if !is_icon_event(file) && !other.is_some_and(is_icon_event) {
+            return;
+        }
+        let root_owned = root_owned.clone();
         let on_change = on_change.clone();
-        mon.connect_changed(move |_, file, other, event| {
-            let relevant = matches!(
-                event,
-                gio::FileMonitorEvent::Created
-                    | gio::FileMonitorEvent::Deleted
-                    | gio::FileMonitorEvent::ChangesDoneHint
-                    | gio::FileMonitorEvent::MovedIn
-                    | gio::FileMonitorEvent::MovedOut
-                    | gio::FileMonitorEvent::Renamed
-            );
-            if !relevant {
-                return;
-            }
-            if !is_icon_event(file) && !other.is_some_and(is_icon_event) {
-                return;
-            }
-            let root_owned = root_owned.clone();
-            let on_change = on_change.clone();
-            glib::idle_add_local_once(move || {
-                invalidate(&root_owned);
-                on_change();
-            });
+        glib::idle_add_local_once(move || {
+            invalidate(&root_owned);
+            on_change();
         });
-        monitors.push(mon);
-    }
-    monitors
+    });
+    Some(mon)
 }
 
 fn probe(root: &Path) -> Option<PathBuf> {
