@@ -119,16 +119,18 @@ impl Rail {
             return;
         }
         self.expanded.set(expand);
-        if let Some(prev) = self.anim.borrow_mut().take() {
+        let in_flight = self.anim.borrow_mut().take().is_some_and(|prev| {
+            let playing = prev.state() == adw::AnimationState::Playing;
             prev.pause();
-        }
+            playing
+        });
         let current = split.position().max(0);
         let target = if expand {
             sidebar_root.set_visible(true);
             self.revealer.set_reveal_child(false);
             self.saved_width.get().clamp(140, 480)
         } else {
-            if current > 100 {
+            if !in_flight && current > 100 {
                 self.saved_width.set(current);
             }
             self.revealer.set_reveal_child(true);
