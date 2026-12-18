@@ -130,11 +130,13 @@ pub(crate) fn body(app: &Rc<App>, ws: WorkspaceId, tab: TabId, uri: Option<&str>
         let page = page.clone();
         glib::idle_add_local_once(move || {
             if let (Some(uri), Some(web)) = (typed_uri(&text), page.upgrade()) {
+                xenon_store::record_web_url(&uri);
                 web.load_uri(&uri);
                 web.grab_focus();
             }
         });
     });
+    crate::web_history::attach(&entry, &web);
 
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     row.set_margin_top(6);
@@ -226,7 +228,10 @@ pub(crate) fn body(app: &Rc<App>, ws: WorkspaceId, tab: TabId, uri: Option<&str>
     let page = web.downgrade();
     let report: Rc<dyn Fn()> = Rc::new(move || {
         if let (Some(web), Some(app)) = (page.upgrade(), weak.upgrade()) {
-            let uri = web.uri().map(Into::into);
+            let uri: Option<String> = web.uri().map(Into::into);
+            if let Some(ref u) = uri {
+                xenon_store::record_web_url(u);
+            }
             let title = web.title().map(Into::into).unwrap_or_default();
             app.web_page(ws, tab, uri, title);
         }

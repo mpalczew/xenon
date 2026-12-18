@@ -41,10 +41,21 @@ listbox.xworkspaces > row.xdragging { opacity: 0.45; }
 .xrail-tile:hover { background: alpha(currentColor, 0.11); }
 .xrail-tile.active { background: @accent_bg_color; color: @accent_fg_color; }
 .xrail-tile.active:hover { background: @accent_bg_color; }
+.xrail-tile.xrail-art { background: transparent; }
+.xrail-tile.xrail-art.active { background: transparent; box-shadow: 0 0 0 2px @sidebar_bg_color, 0 0 0 4px @accent_bg_color; }
+.xrail-tile.xrail-art .xws-art { border-radius: 10px; }
+.xws-badge { min-width: 22px; min-height: 22px; border-radius: 6px; background: alpha(currentColor, 0.08); }
+.xws-badge.xws-badge-art { background: transparent; }
+.xws-badge .xws-art { border-radius: 6px; }
+.xws-mono { font-size: 10px; font-weight: 700; }
 .xrail-mono { font-size: 12px; font-weight: 600; }
 .xrail-dot { min-width: 8px; min-height: 8px; border-radius: 99px; }
 .xrail-dot.accent { background: @accent_color; }
 .xrail-dot.warning { background: @warning_color; }
+popover.xurl-pop > contents { padding: 4px; }
+listbox.xurl-list > row { padding: 2px 6px; border-radius: 6px; }
+.xurl-del { min-width: 24px; min-height: 24px; padding: 0; opacity: 0.7; }
+.xurl-del:hover { opacity: 1.0; }
 ";
 
 pub(crate) fn scheme(dark: bool) -> Option<sourceview::StyleScheme> {

@@ -15,6 +15,7 @@ use crate::git::GitHub;
 use crate::git_section::GitView;
 use crate::model::Model;
 use crate::pane::set_class;
+use crate::project_icon;
 use crate::rail::Rail;
 use crate::sidebar_ui::{DiffBar, Row, build_switcher};
 
@@ -273,6 +274,17 @@ impl Sidebar {
                 &xenon_core::shorten_home(&rec.display_root()),
             );
             line.stack();
+            let (glyph, has_art) = project_icon::widget(&rec.root, &rec.name, 22);
+            let badge = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            badge.add_css_class("xws-badge");
+            if has_art {
+                badge.add_css_class("xws-badge-art");
+            }
+            badge.set_size_request(22, 22);
+            badge.set_valign(gtk::Align::Center);
+            badge.set_halign(gtk::Align::Center);
+            badge.append(&glyph);
+            line.root.prepend(&badge);
             line.root.set_tooltip_text(Some(&rec.display_root()));
             let dot = gtk::Image::from_icon_name("media-record-symbolic");
             let tick = gtk::Image::from_icon_name("object-select-symbolic");

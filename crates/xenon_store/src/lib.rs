@@ -22,6 +22,7 @@ mod settings;
 mod skill;
 mod task_trust;
 mod terminal;
+mod web_history;
 pub use ai::{AiInventory, AiItem, scan_ai};
 pub use cli::parse_cli;
 pub use ipc::{Handoff, IpcRequest, OpenFileSpec, bind_server, serve_forever, try_handoff_request};
@@ -40,6 +41,7 @@ pub use settings::{
 pub use skill::{SKILL_HOMES, SkillStatus, install_skill, remove_skill, skill_status};
 pub use task_trust::{TaskTrust, set_task_trust, task_trust};
 pub use terminal::TerminalAutoClose;
+pub use web_history::{load_web_history, record_web_url, remove_web_url};
 
 static SETTINGS_WRITE_LOCK: Mutex<()> = Mutex::new(());
 

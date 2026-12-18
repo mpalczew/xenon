@@ -10,6 +10,7 @@ use crate::commands::Cmd;
 use crate::git::GitHub;
 use crate::model::Model;
 use crate::pane::set_class;
+use crate::project_icon;
 use crate::sidebar_ui::DiffBar;
 
 struct RailTile {
@@ -182,8 +183,7 @@ impl Rail {
         }
         tiles.clear();
         for (index, rec) in model.registry.workspaces.iter().enumerate() {
-            let label = gtk::Label::new(Some(&monogram(&rec.name)));
-            label.add_css_class("xrail-mono");
+            let (glyph, has_art) = project_icon::widget(&rec.root, &rec.name, 36);
 
             let diff = DiffBar::new(14, 2);
             diff.root.set_halign(gtk::Align::Center);
@@ -201,13 +201,16 @@ impl Rail {
             dot.set_visible(false);
 
             let overlay = gtk::Overlay::new();
-            overlay.set_child(Some(&label));
+            overlay.set_child(Some(&glyph));
             overlay.add_overlay(&diff.root);
             overlay.add_overlay(&dot);
 
             let btn = gtk::Button::new();
             btn.add_css_class("flat");
             btn.add_css_class("xrail-tile");
+            if has_art {
+                btn.add_css_class("xrail-art");
+            }
             btn.set_focusable(false);
             btn.set_size_request(36, 36);
             btn.set_halign(gtk::Align::Center);
@@ -254,19 +257,4 @@ impl Rail {
             }
         }
     }
-}
-
-fn monogram(name: &str) -> String {
-    let words: Vec<&str> = name
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    if words.len() >= 2 {
-        let a = words[0].chars().next();
-        let b = words[1].chars().next();
-        if let (Some(a), Some(b)) = (a, b) {
-            return format!("{a}{b}").to_uppercase();
-        }
-    }
-    name.chars().take(2).collect::<String>().to_uppercase()
 }
