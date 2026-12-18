@@ -372,14 +372,14 @@ struct RootShellView: View {
             selectWorkspace(ws.id)
         } label: {
             ZStack(alignment: .topTrailing) {
-                Text(workspaceMonogram(ws.name))
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.8))
-                    .frame(width: 36, height: 36)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(isSelected ? Color.accentColor : Color.white.opacity(0.08))
-                    )
+                WorkspaceIconView(
+                    session: session,
+                    workspace: ws,
+                    size: 36,
+                    cornerRadius: 10,
+                    isSelected: isSelected,
+                    darkRail: true
+                )
                 if let dot = ws.dot {
                     Circle()
                         .fill(dot == .attention ? Color.orange : Color.accentColor)
@@ -411,6 +411,14 @@ struct RootShellView: View {
             selectWorkspace(ws.id)
         } label: {
             HStack(spacing: 8) {
+                WorkspaceIconView(
+                    session: session,
+                    workspace: ws,
+                    size: 24,
+                    cornerRadius: 6,
+                    isSelected: isSelected,
+                    darkRail: false
+                )
                 Text(ws.name)
                     .font(.subheadline.weight(isSelected ? .semibold : .regular))
                     .foregroundStyle(isSelected ? .primary : .secondary)
@@ -446,7 +454,15 @@ struct RootShellView: View {
                         selectWorkspace(ws.id)
                         phonePath = [ws.id]
                     } label: {
-                        HStack {
+                        HStack(spacing: 10) {
+                            WorkspaceIconView(
+                                session: session,
+                                workspace: ws,
+                                size: 28,
+                                cornerRadius: 7,
+                                isSelected: false,
+                                darkRail: false
+                            )
                             Text(ws.name)
                                 .font(.body.weight(.medium))
                                 .foregroundStyle(.primary)
@@ -760,14 +776,6 @@ struct RootShellView: View {
                 activeTabByWorkspace[workspaceID] = .file(to)
             }
         }
-    }
-
-    private func workspaceMonogram(_ name: String) -> String {
-        let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-        if words.count >= 2 {
-            return String(words[0].prefix(1) + words[1].prefix(1)).uppercased()
-        }
-        return String(name.prefix(2)).uppercased()
     }
 
     private var hostMenu: some View {

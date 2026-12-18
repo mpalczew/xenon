@@ -287,6 +287,15 @@ fn api(stream: &mut TcpStream, req: &Request, shared: &Shared) -> Result<()> {
     let segments: Vec<&str> = req.path.split('/').skip(1).collect();
     match (req.method.as_str(), segments.as_slice()) {
         ("GET", ["api", "workspaces"]) => reply(stream, Ok(phone.workspaces())),
+        ("GET", ["api", "workspaces", id, "icon"]) => {
+            let res = decode(id)
+                .map_err(crate::files::FileError::NotFound)
+                .and_then(|ws| phone.workspace_icon(&ws));
+            match res {
+                Ok(raw) => http::write_http(stream, 200, raw.content_type, &raw.bytes),
+                Err(e) => reply_file::<()>(stream, Err(e)),
+            }
+        }
         ("GET", ["api", "workspaces", id, "terminals"]) => {
             reply(stream, decode(id).and_then(|ws| phone.terminals(&ws)))
         }

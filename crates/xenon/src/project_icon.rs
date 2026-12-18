@@ -1,6 +1,5 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
@@ -12,21 +11,6 @@ use crate::app::{App, defer};
 use crate::model::Model;
 
 const CACHE_TTL: Duration = Duration::from_secs(30);
-
-const CANDIDATES: &[&str] = &[
-    ".xenon/icon.svg",
-    ".xenon/icon.png",
-    "icon.svg",
-    "icon.png",
-    "favicon.svg",
-    "favicon.png",
-    "assets/icon.svg",
-    "assets/icon.png",
-    "assets/xenon-icon-512.png",
-    "site/favicon.svg",
-    "public/favicon.svg",
-    "frontend/public/favicon.svg",
-];
 
 thread_local! {
     static CACHE: RefCell<HashMap<PathBuf, (Instant, Option<PathBuf>)>> = RefCell::new(HashMap::new());
@@ -41,7 +25,7 @@ pub(crate) fn resolve(root: &Path) -> Option<PathBuf> {
         {
             return hit.clone();
         }
-        let found = probe(root);
+        let found = xenon_store::resolve_project_icon(root);
         cache
             .borrow_mut()
             .insert(root.to_path_buf(), (now, found.clone()));
@@ -140,39 +124,6 @@ fn watch_dir(dir: &Path, root: &Path, on_change: Rc<dyn Fn()>) -> Option<gio::Fi
         });
     });
     Some(mon)
-}
-
-fn probe(root: &Path) -> Option<PathBuf> {
-    for rel in CANDIDATES {
-        let path = root.join(rel);
-        if path.is_file() {
-            return Some(path);
-        }
-    }
-    directory_icon(root)
-}
-
-fn directory_icon(root: &Path) -> Option<PathBuf> {
-    let text = fs::read_to_string(root.join(".directory")).ok()?;
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if let Some(val) = trimmed.strip_prefix("Icon=") {
-            let val = val.trim();
-            if val.is_empty() {
-                continue;
-            }
-            let p = Path::new(val);
-            let full = if p.is_absolute() {
-                p.to_path_buf()
-            } else {
-                root.join(p)
-            };
-            if full.is_file() {
-                return Some(full);
-            }
-        }
-    }
-    None
 }
 
 pub(crate) fn monogram(name: &str) -> String {

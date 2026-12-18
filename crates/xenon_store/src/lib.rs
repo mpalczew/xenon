@@ -14,6 +14,7 @@ use xenon_core::{Registry, SessionState, WorkspaceId};
 
 mod ai;
 mod cli;
+mod icon;
 mod ipc;
 mod prose;
 mod remote_devices;
@@ -25,6 +26,7 @@ mod terminal;
 mod web_history;
 pub use ai::{AiInventory, AiItem, scan_ai};
 pub use cli::parse_cli;
+pub use icon::resolve_project_icon;
 pub use ipc::{Handoff, IpcRequest, OpenFileSpec, bind_server, serve_forever, try_handoff_request};
 pub use prose::{
     MarkdownMode, ProseFilePrefs, ProseFont, ProseMarkers, ProseSettings, prose_file_prefs,

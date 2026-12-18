@@ -69,7 +69,7 @@ and an AI IDE.
   [Tailscale](https://tailscale.com) or Headscale (tailnet only, never public Wi-Fi).
   Works via the built-in mobile web app or the native Swift 6 iOS/iPadOS client (full
   hardware keyboard support, file editor, worklist, web tabs, and multi-window iPad
-  layout; public TestFlight coming soon)
+  layout; [join the public TestFlight beta](https://testflight.apple.com/join/1tXnqdY5))
 - **Keyboard-first**: `Ctrl+N` new terminal, `Ctrl+P` file finder, `Ctrl+Shift+P`
   command palette, `Ctrl+Shift+T` reopen closed tab, `Ctrl+?` full shortcut list
 - **Native**: Rust on GTK 4, libadwaita, VTE, GtkSourceView 5, and WebKitGTK

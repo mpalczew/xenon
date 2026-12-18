@@ -61,4 +61,23 @@ impl Phone {
             content_type: content_type_for(&target),
         })
     }
+
+    pub(crate) fn workspace_icon(&self, workspace_id: &str) -> Result<RawFile, FileError> {
+        let canon_root = canon_workspace(workspace_id)?;
+        let path = xenon_store::resolve_project_icon(&canon_root)
+            .ok_or_else(|| FileError::NotFound("no workspace icon".into()))?;
+        let canon_path = fs::canonicalize(&path).map_err(map_io)?;
+        if !canon_path.starts_with(&canon_root) {
+            return Err(FileError::NotFound("icon outside workspace".into()));
+        }
+        let meta = fs::metadata(&canon_path).map_err(map_io)?;
+        if !meta.is_file() || meta.len() > 2 * 1024 * 1024 {
+            return Err(FileError::NotFound("invalid workspace icon".into()));
+        }
+        let bytes = fs::read(&canon_path).map_err(map_io)?;
+        Ok(RawFile {
+            bytes,
+            content_type: content_type_for(&canon_path),
+        })
+    }
 }

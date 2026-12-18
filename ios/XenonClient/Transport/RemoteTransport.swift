@@ -216,6 +216,32 @@ internal actor RemoteTransport {
         }
     }
 
+    func fetchWorkspaceIcon(
+        endpoint: HostEndpoint,
+        token: String,
+        workspaceID: WorkspaceID
+    ) async throws(RemoteError) -> RawHostFile? {
+        let encoded = Self.encodeSegment(workspaceID.rawValue)
+        let url = endpoint.url(path: "/api/workspaces/\(encoded)/icon")
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, http) = try await perform(req)
+        switch http.statusCode {
+        case 200:
+            let rawType = http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
+            let mime = rawType.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) }
+                ?? "application/octet-stream"
+            return RawHostFile(data: data, mimeType: mime, textEncodingName: nil)
+        case 404:
+            return nil
+        case 401:
+            throw .unauthorized
+        default:
+            throw .server(Self.errorMessage(from: data, fallback: "Could not read workspace icon (\(http.statusCode))."))
+        }
+    }
+
     func downloadRawFile(
         endpoint: HostEndpoint,
         token: String,
