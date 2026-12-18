@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -18,7 +20,22 @@ const CANDIDATES: &[&str] = &[
     "frontend/public/favicon.svg",
 ];
 
+thread_local! {
+    static CACHE: RefCell<HashMap<PathBuf, Option<PathBuf>>> = RefCell::new(HashMap::new());
+}
+
 pub(crate) fn resolve(root: &Path) -> Option<PathBuf> {
+    CACHE.with(|cache| {
+        if let Some(hit) = cache.borrow().get(root) {
+            return hit.clone();
+        }
+        let found = probe(root);
+        cache.borrow_mut().insert(root.to_path_buf(), found.clone());
+        found
+    })
+}
+
+fn probe(root: &Path) -> Option<PathBuf> {
     for rel in CANDIDATES {
         let path = root.join(rel);
         if path.is_file() {

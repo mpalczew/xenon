@@ -228,10 +228,7 @@ pub(crate) fn body(app: &Rc<App>, ws: WorkspaceId, tab: TabId, uri: Option<&str>
     let page = web.downgrade();
     let report: Rc<dyn Fn()> = Rc::new(move || {
         if let (Some(web), Some(app)) = (page.upgrade(), weak.upgrade()) {
-            let uri: Option<String> = web.uri().map(Into::into);
-            if let Some(ref u) = uri {
-                xenon_store::record_web_url(u);
-            }
+            let uri = web.uri().map(Into::into);
             let title = web.title().map(Into::into).unwrap_or_default();
             app.web_page(ws, tab, uri, title);
         }

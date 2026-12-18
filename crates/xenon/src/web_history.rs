@@ -11,6 +11,7 @@ pub(crate) fn attach(entry: &gtk::Entry, web: &webkit6::WebView) {
     let list = gtk::ListBox::new();
     list.set_selection_mode(gtk::SelectionMode::Single);
     list.set_activate_on_single_click(true);
+    list.set_focusable(false);
     list.add_css_class("xurl-list");
 
     let scroll = gtk::ScrolledWindow::new();
@@ -18,10 +19,12 @@ pub(crate) fn attach(entry: &gtk::Entry, web: &webkit6::WebView) {
     scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
     scroll.set_propagate_natural_height(true);
     scroll.set_max_content_height(260);
+    scroll.set_focusable(false);
 
     let popover = gtk::Popover::new();
     popover.set_autohide(false);
     popover.set_has_arrow(false);
+    popover.set_focusable(false);
     popover.set_position(gtk::PositionType::Bottom);
     popover.add_css_class("xurl-pop");
     popover.set_child(Some(&scroll));
@@ -105,6 +108,7 @@ pub(crate) fn attach(entry: &gtk::Entry, web: &webkit6::WebView) {
                 row_box.append(&label);
                 row_box.append(&del);
                 let row = gtk::ListBoxRow::new();
+                row.set_focusable(false);
                 row.set_child(Some(&row_box));
                 list.append(&row);
             }
@@ -157,7 +161,9 @@ pub(crate) fn attach(entry: &gtk::Entry, web: &webkit6::WebView) {
         let entry_leave = entry_leave.clone();
         glib::idle_add_local_once(move || {
             let keep = entry_leave.upgrade().is_some_and(|e| e.has_focus())
-                || pop_leave.upgrade().is_some_and(|p| p.has_focus());
+                || pop_leave
+                    .upgrade()
+                    .is_some_and(|p| p.has_focus() || p.focus_child().is_some());
             if !keep && let Some(pop) = pop_leave.upgrade() {
                 pop.popdown();
             }
