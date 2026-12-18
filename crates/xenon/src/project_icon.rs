@@ -2,8 +2,11 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+
+const CACHE_TTL: Duration = Duration::from_secs(30);
 
 const CANDIDATES: &[&str] = &[
     ".xenon/icon.svg",
@@ -21,16 +24,22 @@ const CANDIDATES: &[&str] = &[
 ];
 
 thread_local! {
-    static CACHE: RefCell<HashMap<PathBuf, Option<PathBuf>>> = RefCell::new(HashMap::new());
+    static CACHE: RefCell<HashMap<PathBuf, (Instant, Option<PathBuf>)>> = RefCell::new(HashMap::new());
 }
 
 pub(crate) fn resolve(root: &Path) -> Option<PathBuf> {
+    let now = Instant::now();
     CACHE.with(|cache| {
-        if let Some(hit) = cache.borrow().get(root) {
+        if let Some((at, hit)) = cache.borrow().get(root)
+            && now.duration_since(*at) < CACHE_TTL
+            && hit.as_ref().is_none_or(|p| p.is_file())
+        {
             return hit.clone();
         }
         let found = probe(root);
-        cache.borrow_mut().insert(root.to_path_buf(), found.clone());
+        cache
+            .borrow_mut()
+            .insert(root.to_path_buf(), (now, found.clone()));
         found
     })
 }
