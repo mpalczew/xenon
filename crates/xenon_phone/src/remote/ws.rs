@@ -157,8 +157,10 @@ fn write_loop(
     reading: &AtomicBool,
     shared: &Shared,
 ) {
-    if let Ok(Some((code, reason))) = pump(writer, rx, reading, shared) {
-        close(&mut lock(writer), code, reason);
+    match pump(writer, rx, reading, shared) {
+        Ok(Some((code, reason))) => close(&mut lock(writer), code, reason),
+        Ok(None) => {}
+        Err(e) => eprintln!("[xenon-phone] ws write ended: {e}"),
     }
     let _ = lock(writer).get_ref().shutdown(Shutdown::Both);
 }
@@ -226,7 +228,15 @@ fn read(socket: &mut Reader) -> Read {
             }
         },
         Ok(Message::Ping(data)) => Read::Ping(data),
-        Ok(Message::Close(_)) => Read::Closed,
+        Ok(Message::Close(frame)) => {
+            if let Some(frame) = frame {
+                eprintln!(
+                    "[xenon-phone] ws peer close: {} {}",
+                    frame.code, frame.reason
+                );
+            }
+            Read::Closed
+        }
         Ok(_) => Read::Other,
         Err(tungstenite::Error::Io(e))
             if matches!(
@@ -236,7 +246,10 @@ fn read(socket: &mut Reader) -> Read {
         {
             Read::Other
         }
-        Err(_) => Read::Closed,
+        Err(e) => {
+            eprintln!("[xenon-phone] ws read error: {e}");
+            Read::Closed
+        }
     }
 }
 

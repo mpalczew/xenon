@@ -1,6 +1,7 @@
 import Foundation
 import ImageIO
 import Network
+import OSLog
 import UniformTypeIdentifiers
 
 internal enum TransportEvent: Sendable {
@@ -12,8 +13,10 @@ internal actor RemoteTransport {
     private static let maxUploadBytes = 25 * 1024 * 1024
     private static let maxTextChunkUTF8 = 16 * 1024
     private static let unauthorizedCloseCode = 4401
+    private static let log = Logger(subsystem: "io.nimbusdev.xenon", category: "transport")
 
     private let session: URLSession
+    private let wsSession: URLSession
     private var socketTask: URLSessionWebSocketTask?
     private var loopTask: Task<Void, Never>?
     private var pathMonitor: NWPathMonitor?
@@ -24,6 +27,10 @@ internal actor RemoteTransport {
         config.timeoutIntervalForRequest = 15
         config.waitsForConnectivity = false
         self.session = URLSession(configuration: config)
+
+        let wsConfig = URLSessionConfiguration.default
+        wsConfig.waitsForConnectivity = false
+        self.wsSession = URLSession(configuration: wsConfig)
     }
 
     func pair(target: PairingTarget, deviceLabel: String) async throws(RemoteError) -> (token: String, hostName: String) {
@@ -394,6 +401,11 @@ internal actor RemoteTransport {
         try? await socketTask.send(.string(text))
     }
 
+    private enum ReceiveOutcome {
+        case revoked
+        case dropped(wasReady: Bool)
+    }
+
     private func runSocketLoop(
         endpoint: HostEndpoint,
         token: String,
@@ -402,7 +414,7 @@ internal actor RemoteTransport {
         var attempt = 0
         while !Task.isCancelled {
             onEvent(.state(attempt == 0 ? .connecting : .reconnecting(attempt: attempt)))
-            let task = session.webSocketTask(with: endpoint.webSocketURL())
+            let task = wsSession.webSocketTask(with: endpoint.webSocketURL())
             socketTask = task
             lastPongAt = Date()
             task.resume()
@@ -411,14 +423,19 @@ internal actor RemoteTransport {
             let pinger = Task { [weak self] in
                 await self?.pingLoop(task: task)
             }
-            let revoked = await receiveLoop(task: task, onEvent: onEvent)
+            let outcome = await receiveLoop(task: task, onEvent: onEvent)
             pinger.cancel()
             task.cancel(with: .goingAway, reason: nil)
             if socketTask === task { socketTask = nil }
 
-            if revoked {
+            switch outcome {
+            case .revoked:
                 onEvent(.state(.revoked))
                 return
+            case .dropped(let wasReady):
+                if wasReady {
+                    attempt = 0
+                }
             }
             if Task.isCancelled {
                 onEvent(.state(.disconnected))
@@ -434,8 +451,9 @@ internal actor RemoteTransport {
     private func receiveLoop(
         task: URLSessionWebSocketTask,
         onEvent: @escaping @Sendable (TransportEvent) -> Void
-    ) async -> Bool {
+    ) async -> ReceiveOutcome {
         let decoder = JSONDecoder()
+        var wasReady = false
         while !Task.isCancelled {
             do {
                 let message = try await task.receive()
@@ -450,21 +468,24 @@ internal actor RemoteTransport {
                     continue
                 }
                 if case .ready(_, _, let build) = envelope.event {
+                    wasReady = true
                     onEvent(.state(.connected(serverBuild: build)))
                 }
                 if case .closed(.revoked) = envelope.event {
                     onEvent(.server(envelope.event))
-                    return true
+                    return .revoked
                 }
                 onEvent(.server(envelope.event))
             } catch {
-                if task.closeCode.rawValue == Self.unauthorizedCloseCode {
-                    return true
+                let code = task.closeCode.rawValue
+                Self.log.notice("ws receive ended (code=\(code, privacy: .public), wasReady=\(wasReady, privacy: .public)): \(error.localizedDescription, privacy: .public)")
+                if code == Self.unauthorizedCloseCode {
+                    return .revoked
                 }
-                return false
+                return .dropped(wasReady: wasReady)
             }
         }
-        return false
+        return .dropped(wasReady: wasReady)
     }
 
     private func pingLoop(task: URLSessionWebSocketTask) async {
@@ -474,6 +495,7 @@ internal actor RemoteTransport {
             await sendSingle(.ping)
             try? await Task.sleep(for: .seconds(5))
             if Date().timeIntervalSince(lastPongAt) >= 20 {
+                Self.log.notice("ws ping timeout (>=20s since last inbound frame); closing socket")
                 task.cancel(with: .abnormalClosure, reason: nil)
                 return
             }
@@ -490,10 +512,9 @@ internal actor RemoteTransport {
         pathMonitor = monitor
     }
 
-    private func nudgeSocketOnPathChange() {
-        if let socketTask, Date().timeIntervalSince(lastPongAt) > 10 {
-            socketTask.cancel(with: .goingAway, reason: nil)
-        }
+    private func nudgeSocketOnPathChange() async {
+        guard socketTask != nil else { return }
+        await sendSingle(.ping)
     }
 
     private func authedRequest(

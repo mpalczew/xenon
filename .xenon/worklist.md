@@ -2,7 +2,7 @@
 
 ## Next
 
-- [ ] Investigate occasional mid-typing disconnect on iPad in
+- [x] Investigate occasional mid-typing disconnect on iPad in
       `ios/XenonClient/Transport/RemoteTransport.swift` / `crates/xenon_phone`
 - [x] Check `~/.xenon/xenon.log` for `[term-scroll] snap` after the next two-finger
       scroll snap-back, fix the root cause in `crates/xenon/src/term.rs`, and remove the

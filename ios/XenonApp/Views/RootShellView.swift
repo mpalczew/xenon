@@ -63,7 +63,7 @@ struct RootShellView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             Task {
-                await session.setSceneActive(phase == .active)
+                await session.setSceneActive(phase != .background)
                 if phase == .active, let wsID = selectedWorkspaceID,
                    case .file(let path) = activeTabByWorkspace[wsID],
                    let doc = openDocuments[wsID]?.first(where: { $0.path == path })
