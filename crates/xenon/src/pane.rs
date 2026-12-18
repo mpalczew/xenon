@@ -8,7 +8,7 @@ use xenon_core::{PaneId, PaneLeaf, TabId, WorkspaceDot, WorkspaceId};
 
 use crate::app::{App, defer};
 use crate::commands::Cmd;
-use crate::model::Tab;
+use crate::model::{Tab, TabKind};
 
 pub(crate) struct PaneView {
     pub root: gtk::Box,
@@ -441,11 +441,7 @@ impl PaneView {
             Some(path) => format!("{tip}\n{path}"),
             None => tip,
         };
-        page.set_icon(
-            older
-                .map(|_| gio::ThemedIcon::new("software-update-available-symbolic"))
-                .as_ref(),
-        );
+        page.set_icon(Some(&gio::ThemedIcon::new(tab_icon(&tab.kind))));
         let tip = match older {
             Some(note) => format!("{tip}\n{note}"),
             None => tip,
@@ -461,6 +457,16 @@ impl PaneView {
 
     pub(crate) fn set_multi(&self, multi: bool) {
         self.multi.set(multi);
+    }
+}
+
+fn tab_icon(kind: &TabKind) -> &'static str {
+    match kind {
+        TabKind::Terminal => "utilities-terminal-symbolic",
+        TabKind::Editor { path } if crate::image::is_image(path) => "image-x-generic-symbolic",
+        TabKind::Editor { .. } => "document-edit-symbolic",
+        TabKind::Diff { .. } => "xenon-git-symbolic",
+        TabKind::Web { .. } => "web-browser-symbolic",
     }
 }
 
