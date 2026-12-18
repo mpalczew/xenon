@@ -43,6 +43,7 @@ pub(crate) struct Sidebar {
     app: Weak<App>,
     rows: RefCell<Vec<WsRow>>,
     dragging: Rc<Cell<Option<usize>>>,
+    icon_watcher: project_icon::Watcher,
 }
 
 impl Sidebar {
@@ -161,6 +162,7 @@ impl Sidebar {
             app,
             rows: RefCell::default(),
             dragging,
+            icon_watcher: project_icon::Watcher::default(),
         }
     }
 
@@ -263,6 +265,7 @@ impl Sidebar {
 
     pub(crate) fn rebuild(&self, model: &Model) {
         self.rail.rebuild(model);
+        self.icon_watcher.watch(model, &self.app);
         let mut rows = self.rows.borrow_mut();
         self.list.remove_all();
         rows.clear();

@@ -1,10 +1,15 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use gtk::{gio, glib};
+
+use crate::app::{App, defer};
+use crate::model::Model;
 
 const CACHE_TTL: Duration = Duration::from_secs(30);
 
@@ -42,6 +47,93 @@ pub(crate) fn resolve(root: &Path) -> Option<PathBuf> {
             .insert(root.to_path_buf(), (now, found.clone()));
         found
     })
+}
+
+pub(crate) fn invalidate(root: &Path) {
+    CACHE.with(|cache| {
+        cache.borrow_mut().remove(root);
+    });
+}
+
+fn is_icon_event(file: &gio::File) -> bool {
+    let Some(name) = file.basename() else {
+        return false;
+    };
+    matches!(
+        name.to_str(),
+        Some(".xenon" | "icon.svg" | "icon.png" | "favicon.svg" | "favicon.png" | ".directory")
+    )
+}
+
+#[derive(Default)]
+pub(crate) struct Watcher {
+    monitors: RefCell<Vec<gio::FileMonitor>>,
+    pending: Rc<Cell<bool>>,
+}
+
+impl Watcher {
+    pub(crate) fn watch(&self, model: &Model, app: &Weak<App>) {
+        let mut monitors = self.monitors.borrow_mut();
+        monitors.clear();
+        let weak = app.clone();
+        let pending = self.pending.clone();
+        let on_change: Rc<dyn Fn()> = Rc::new(move || {
+            if pending.replace(true) {
+                return;
+            }
+            let pending = pending.clone();
+            defer(&weak, move |app| {
+                pending.set(false);
+                let model = app.model.borrow();
+                app.sidebar.rebuild(&model);
+                app.sidebar.paint(&model, &app.git);
+            });
+        });
+        for rec in &model.registry.workspaces {
+            monitors.extend(watch_root(&rec.root, on_change.clone()));
+        }
+    }
+}
+
+fn watch_root(root: &Path, on_change: Rc<dyn Fn()>) -> Vec<gio::FileMonitor> {
+    let mut monitors = Vec::new();
+    for dir in [root.to_path_buf(), root.join(".xenon")] {
+        if !dir.is_dir() {
+            continue;
+        }
+        let Ok(mon) = gio::File::for_path(&dir)
+            .monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
+        else {
+            continue;
+        };
+        let root_owned = root.to_path_buf();
+        let on_change = on_change.clone();
+        mon.connect_changed(move |_, file, other, event| {
+            let relevant = matches!(
+                event,
+                gio::FileMonitorEvent::Created
+                    | gio::FileMonitorEvent::Deleted
+                    | gio::FileMonitorEvent::ChangesDoneHint
+                    | gio::FileMonitorEvent::MovedIn
+                    | gio::FileMonitorEvent::MovedOut
+                    | gio::FileMonitorEvent::Renamed
+            );
+            if !relevant {
+                return;
+            }
+            if !is_icon_event(file) && !other.is_some_and(is_icon_event) {
+                return;
+            }
+            let root_owned = root_owned.clone();
+            let on_change = on_change.clone();
+            glib::idle_add_local_once(move || {
+                invalidate(&root_owned);
+                on_change();
+            });
+        });
+        monitors.push(mon);
+    }
+    monitors
 }
 
 fn probe(root: &Path) -> Option<PathBuf> {
