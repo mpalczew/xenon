@@ -1,14 +1,12 @@
 ---
 name: xenon
-description: Show the user a file with xenon open whenever they ask to see one ("open it", "show me"), never another editor; read or update the workspace worklist.
+description: Show the user a file with xenon open whenever they ask to see one ("open it", "show me"), never another editor. Read or update the workspace worklist, or set a workspace icon.
 metadata:
   xenon_managed: true
-  xenon_skill_version: 10
+  xenon_skill_version: 11
 ---
 
 # Xenon
-
-Use `xenon open` to show the user a file, and edit `.xenon/worklist.md` to track work.
 
 ## Open a file
 
@@ -45,3 +43,11 @@ is context, not permission to do the work.
 
 - Check off finished items and leave unfinished work open. Split an item that is only
   partly done.
+
+## Workspace icon
+
+Save workspace icons to `<workspace-root>/.xenon/icon.svg` or `.xenon/icon.png`.
+
+- Reuse an existing app icon or favicon from the repo before creating a new one.
+- For new SVGs, use a square `viewBox="0 0 64 64"`, a background fill, ~15% padding, and
+  shapes legible at `22px` (no fine text or thin lines).
