@@ -47,6 +47,7 @@ mod prose;
 mod prose_images;
 mod prose_tags;
 mod quit;
+mod rail;
 mod remote;
 mod remote_ui;
 mod sidebar;

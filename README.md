@@ -9,6 +9,15 @@ speaks a terminal. No vendor religion. Chrome that gets out of the way.
 
 **Linux · Rust · GTK 4 / VTE · Native iOS & iPadOS Remote · GPL-3.0-or-later**
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/desktop-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/desktop-light.png">
+  <img
+    alt="Xenon desktop with workspaces, terminal, and Rust editor split"
+    src="docs/media/desktop-light.png"
+  >
+</picture>
+
 ---
 
 ## Why

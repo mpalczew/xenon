@@ -15,6 +15,7 @@ use crate::git::GitHub;
 use crate::git_section::GitView;
 use crate::model::Model;
 use crate::pane::set_class;
+use crate::rail::Rail;
 use crate::sidebar_ui::{DiffBar, Row, build_switcher};
 
 struct WsRow {
@@ -28,6 +29,7 @@ struct WsRow {
 
 pub(crate) struct Sidebar {
     pub root: adw::ToolbarView,
+    pub rail: Rail,
     pub header: adw::HeaderBar,
     pub files: Rc<FilesView>,
     pub git: Rc<GitView>,
@@ -142,8 +144,10 @@ impl Sidebar {
         root.add_css_class("sidebar-pane");
         root.add_top_bar(&header);
         root.set_content(Some(&stack));
+        let rail = Rail::new(app.clone(), &git_page);
         Self {
             root,
+            rail,
             header,
             files,
             git,
@@ -245,6 +249,7 @@ impl Sidebar {
     }
 
     pub(crate) fn rebuild(&self, model: &Model) {
+        self.rail.rebuild(model);
         let mut rows = self.rows.borrow_mut();
         self.list.remove_all();
         rows.clear();
@@ -331,6 +336,7 @@ impl Sidebar {
     }
 
     pub(crate) fn paint(&self, model: &Model, git: &GitHub) {
+        self.rail.paint(model, git);
         let active = model.active();
         let active_status = active.and_then(|id| git.status_of(id));
         let status = active_status.as_ref();
@@ -370,6 +376,7 @@ impl Sidebar {
     }
 
     pub(crate) fn pulse(&self, opacity: f64) {
+        self.rail.pulse(opacity);
         for r in self.rows.borrow().iter() {
             if r.dot.has_css_class("accent") {
                 r.dot.set_opacity(opacity);
@@ -419,6 +426,14 @@ impl App {
         let shown = self.sidebar.root.is_visible();
         self.sidebar.root.set_visible(!shown);
         if !shown && self.sidebar.page() == SidebarPage::Files {
+            self.sidebar.files.reveal_open();
+        }
+    }
+
+    pub(crate) fn open_sidebar_page(&self, page: SidebarPage) {
+        self.sidebar.root.set_visible(true);
+        self.sidebar.show(page);
+        if page == SidebarPage::Files {
             self.sidebar.files.reveal_open();
         }
     }

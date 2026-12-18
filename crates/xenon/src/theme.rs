@@ -34,6 +34,17 @@ listbox.xworkspaces > row.xdragging { opacity: 0.45; }
 .xai-title { font-weight: 600; }
 .xai-path { font-size: 11px; }
 .xai-cmd { min-height: 22px; padding: 0 6px; font-size: 11px; color: @accent_color; }
+.xrail { background: @sidebar_bg_color; border-right: 1px solid @borders; padding: 8px 0 4px; }
+.xrail-btn { min-width: 36px; min-height: 32px; padding: 0; border-radius: 8px; }
+.xrail-sep { margin: 4px 10px; }
+.xrail-tile { min-width: 36px; min-height: 36px; padding: 0; border-radius: 10px; background: alpha(currentColor, 0.06); }
+.xrail-tile:hover { background: alpha(currentColor, 0.11); }
+.xrail-tile.active { background: @accent_bg_color; color: @accent_fg_color; }
+.xrail-tile.active:hover { background: @accent_bg_color; }
+.xrail-mono { font-size: 12px; font-weight: 600; }
+.xrail-dot { min-width: 8px; min-height: 8px; border-radius: 99px; }
+.xrail-dot.accent { background: @accent_color; }
+.xrail-dot.warning { background: @warning_color; }
 ";
 
 pub(crate) fn scheme(dark: bool) -> Option<sourceview::StyleScheme> {

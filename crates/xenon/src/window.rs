@@ -227,6 +227,7 @@ pub(crate) fn build(gtk_app: &adw::Application) -> Rc<App> {
             "show-start-title-buttons",
         ),
         (menu.upcast_ref(), "visible"),
+        (app.sidebar.rail.root.upcast_ref(), "visible"),
     ] {
         app.sidebar
             .root
@@ -239,7 +240,11 @@ pub(crate) fn build(gtk_app: &adw::Application) -> Rc<App> {
     content.add_top_bar(&bar);
     content.set_content(Some(&app.stack));
     app.split.set_end_child(Some(&content));
-    toasts.set_child(Some(&app.split));
+    let shell = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    app.split.set_hexpand(true);
+    shell.append(&app.sidebar.rail.root);
+    shell.append(&app.split);
+    toasts.set_child(Some(&shell));
     win.set_content(Some(&layered(&app, &toasts)));
     crate::git::listen(&app);
     connect_window(&app, &win);
