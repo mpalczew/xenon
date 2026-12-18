@@ -148,21 +148,12 @@ impl App {
         let Some(content) = model.spaces.get_mut(&ws).map(|s| &mut s.content) else {
             return;
         };
-        let leaves = content.leaf_ids();
-        if leaves.len() <= 1 {
+        if content.leaf_ids().len() <= 1 {
             return;
         }
-        let source = from_tab
-            .and_then(|id| content.find_tab(id).map(|(pane, _)| pane))
-            .or(content.focused);
-        let Some(source) = source else {
-            return;
-        };
-        if content.focused != Some(source) {
-            return;
+        if let Some(source) = from_tab.and_then(|id| content.find_tab(id).map(|(pane, _)| pane)) {
+            content.focused = Some(source);
         }
-        if let Some(pos) = leaves.iter().position(|&p| p == source) {
-            content.focused = Some(leaves[(pos + 1) % leaves.len()]);
-        }
+        model.step_pane(ws, 1);
     }
 }
