@@ -8,16 +8,18 @@ import XenonClient
 final class WorkspaceIconStore {
     static let shared = WorkspaceIconStore()
 
+    private static let ttl: TimeInterval = 60
+
     private enum Entry {
         case loading
-        case image(UIImage)
-        case missing
+        case image(UIImage, Date)
+        case missing(Date)
     }
 
     private var cache: [String: Entry] = [:]
 
     func image(for key: String) -> UIImage? {
-        if case .image(let img) = cache[key] {
+        if case .image(let img, _) = cache[key] {
             return img
         }
         return nil
@@ -26,26 +28,41 @@ final class WorkspaceIconStore {
     func loadIfNeeded(session: XenonSession, workspaceID: WorkspaceID) async {
         let hostKey = session.activeHost?.id.rawValue.uuidString ?? "none"
         let key = "\(hostKey)::\(workspaceID.rawValue)"
-        if cache[key] != nil {
+        let now = Date()
+        switch cache[key] {
+        case .loading:
+            return
+        case .image(_, let at) where now.timeIntervalSince(at) < Self.ttl:
+            return
+        case .missing(let at) where now.timeIntervalSince(at) < Self.ttl:
+            return
+        default:
+            break
+        }
+        let previous = cache[key]
+        cache[key] = .loading
+        let fetched: RawHostFile?
+        do {
+            fetched = try await session.fetchWorkspaceIcon(workspaceID: workspaceID)
+        } catch {
+            cache[key] = previous
             return
         }
-        cache[key] = .loading
-        guard let raw = try? await session.fetchWorkspaceIcon(workspaceID: workspaceID) else {
-            cache[key] = .missing
+        guard let raw = fetched else {
+            cache[key] = .missing(Date())
             return
         }
         if let img = UIImage(data: raw.data) {
-            cache[key] = .image(img)
+            cache[key] = .image(img, Date())
             return
         }
         if raw.mimeType.lowercased().contains("svg"),
-           let svg = String(data: raw.data, encoding: .utf8),
-           let img = await SVGRasterizer.render(svg: svg, size: 72)
+           let img = await SVGRasterizer.render(svgData: raw.data, size: 72)
         {
-            cache[key] = .image(img)
+            cache[key] = .image(img, Date())
             return
         }
-        cache[key] = .missing
+        cache[key] = .missing(Date())
     }
 }
 
@@ -54,24 +71,28 @@ private final class SVGRasterizer: NSObject, WKNavigationDelegate {
     private var webView: WKWebView?
     private var continuation: CheckedContinuation<UIImage?, Never>?
 
-    static func render(svg: String, size: CGFloat) async -> UIImage? {
+    static func render(svgData: Data, size: CGFloat) async -> UIImage? {
         let renderer = SVGRasterizer()
-        return await renderer.run(svg: svg, size: size)
+        return await renderer.run(svgData: svgData, size: size)
     }
 
-    private func run(svg: String, size: CGFloat) async -> UIImage? {
+    private func run(svgData: Data, size: CGFloat) async -> UIImage? {
         await withCheckedContinuation { cont in
             self.continuation = cont
-            let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: size, height: size))
+            let config = WKWebViewConfiguration()
+            config.defaultWebpagePreferences.allowsContentJavaScript = false
+            let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: size, height: size), configuration: config)
             wv.isOpaque = false
             wv.backgroundColor = .clear
             wv.scrollView.backgroundColor = .clear
             wv.navigationDelegate = self
             self.webView = wv
+            let b64 = svgData.base64EncodedString()
             let html = """
             <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
             <style>html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;overflow:hidden}
-            svg{width:100%;height:100%;display:block}</style></head><body>\(svg)</body></html>
+            img{width:100%;height:100%;display:block;object-fit:contain}</style></head>
+            <body><img src="data:image/svg+xml;base64,\(b64)"></body></html>
             """
             wv.loadHTMLString(html, baseURL: nil)
         }
@@ -83,10 +104,7 @@ private final class SVGRasterizer: NSObject, WKNavigationDelegate {
         config.snapshotWidth = NSNumber(value: Double(webView.bounds.width))
         webView.takeSnapshot(with: config) { [weak self] image, _ in
             guard let self else { return }
-            let cont = self.continuation
-            self.continuation = nil
-            self.webView = nil
-            cont?.resume(returning: image)
+            self.finish(image)
         }
     }
 
