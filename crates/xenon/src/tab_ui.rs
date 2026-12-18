@@ -45,7 +45,7 @@ impl App {
         }
     }
 
-    fn settle(self: &Rc<Self>, ws: WorkspaceId) {
+    pub(crate) fn settle(self: &Rc<Self>, ws: WorkspaceId) {
         let busy = self
             .slots
             .borrow()

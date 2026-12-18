@@ -161,6 +161,7 @@ impl PaneView {
         self.view.connect_create_window(move |view| {
             if let Some(app) = weak.upgrade() {
                 app.off_bar.set(true);
+                defer(&weak, move |app| app.settle(ws));
             }
             Some(view.clone())
         });
