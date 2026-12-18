@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Build signed iOS release IPA and upload to App Store Connect internal TestFlight.
-# Usage: scripts/ios/testflight [--no-upload]
+# Usage: scripts/ios/testflight [--no-upload | public-beta]
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 NO_UPLOAD=0
+PUBLIC_BETA=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-upload) NO_UPLOAD=1; shift ;;
-    *) echo "usage: scripts/ios/testflight [--no-upload]" >&2; exit 2 ;;
+    public-beta) PUBLIC_BETA=1; shift ;;
+    *) echo "usage: scripts/ios/testflight [--no-upload | public-beta]" >&2; exit 2 ;;
   esac
 done
 
@@ -26,6 +28,7 @@ if [ "$(uname -s)" != Darwin ]; then
     ./ "$HOST:$DIR/"
   args=()
   [ "$NO_UPLOAD" = 1 ] && args+=("--no-upload")
+  [ "$PUBLIC_BETA" = 1 ] && args+=("public-beta")
   exec ssh -o BatchMode=yes "$HOST" "cd \"$DIR\" && export PATH=\"\$HOME/.local/bin:/opt/homebrew/bin:\$PATH\" && scripts/ios/testflight ${args[*]:-}"
 fi
 
@@ -99,9 +102,41 @@ when "ensure-group"
     end
   end
   puts "TestFlight internal group ready (#{group["id"]})"
+when "public-beta"
+  _, groups = api.call(:get, "/v1/apps/#{app_id}/betaGroups")
+  group = (groups["data"] || []).find { |g| !g.dig("attributes", "isInternalGroup") && g.dig("attributes", "name") == "Public Beta" }
+  if group.nil?
+    code, res = api.call(:post, "/v1/betaGroups", {
+      data: {
+        type: "betaGroups",
+        attributes: {
+          name: "Public Beta",
+          isInternalGroup: false,
+          publicLinkEnabled: true
+        },
+        relationships: { app: { data: { type: "apps", id: app_id } } }
+      }
+    })
+    abort "create public betaGroup failed #{code}: #{res}" unless code == 201
+    group = res["data"]
+    puts "created Public Beta group #{group["id"]}"
+  end
+  _, builds = api.call(:get, "/v1/builds?filter[app]=#{app_id}&filter[processingState]=VALID&sort=-uploadedDate&limit=1")
+  if (build = (builds["data"] || []).first)
+    api.call(:post, "/v1/betaGroups/#{group["id"]}/relationships/builds", {
+      data: [{ type: "builds", id: build["id"] }]
+    })
+  end
+  link = group.dig("attributes", "publicLink")
+  puts link && !link.empty? ? "PUBLIC_TESTFLIGHT_URL=#{link}" : "PUBLIC_TESTFLIGHT_STATUS=pending_beta_review group=#{group["id"]}"
 end
 ' "$@"
 }
+
+if [ "$PUBLIC_BETA" = 1 ]; then
+  asc_ruby public-beta
+  exit 0
+fi
 
 LAST_BUILD_FILE="$SIGN_DIR/last-build-number"
 if [ "$NO_UPLOAD" = 1 ]; then

@@ -7,15 +7,14 @@ speaks a terminal. No vendor religion. Chrome that gets out of the way.
 
 > Noble gas. Present, inert, not trying to be your whole stack.
 
-**Linux · Rust · GPL-3.0-or-later**
+**Linux · Rust · GTK 4 / VTE · Native iOS & iPadOS Remote · GPL-3.0-or-later**
 
 ---
 
 ## Why
 
-Most “AI IDEs” bolt a chat panel onto an editor and lock the session inside the app.
-Terminal multiplexers give you panes and no project model. Cursor is close in spirit—and
-locked to one harness.
+Most "AI IDEs" bolt a chat panel onto an editor and lock the session inside the app.
+Terminal multiplexers give you panes and no project model.
 
 Xenon is the missing layer:
 
@@ -25,85 +24,88 @@ Xenon is the missing layer:
 | Cursor / VS Code AI / Studio | Strong single-flow UX; often one harness; heavier feel |
 | Multiple IDE windows         | Context soup; slow switch                              |
 
-**Positioning:** multi-agent workbench between a multiplexer and an AI IDE— native
-speed, harness-neutral, daily-driver shell.
+**Positioning:** a native, harness-neutral multi-agent workbench between a multiplexer
+and an AI IDE.
 
 ---
 
 ## Anti-IDE (product rule, not slogan)
 
-1. **The harness is primary.** Agents run in a real PTY. Start Claude Code, Grok, Kimi,
-   Codex, or anything else in Xenon—continue the same session in another terminal or on
-   another machine. The agent is free to leave.
+1. **The harness is primary.** Agents run in a real PTY inside independent terminal
+   holder processes. Start Claude Code, Codex, Grok, Kimi, or anything else in Xenon and
+   keep it running even when you close the window. The agent is free to leave.
 2. **No harness religion.** Defaults never imply one model vendor. Zero special config
-   for a stock Claude install; everything else that runs in a terminal works the same
-   way.
-3. **Chrome disappears.** Workspaces, tabs, status, keyboard. Not decorative AI chrome.
-   Not Electron lag when you type.
-4. **Familiar bones, different job.** File tree, ctrl-p, splits, editor—enough to live
-   here all day. The product is parallel agents across workspaces, not VS Code feature
-   parity on day one.
-
-Market this honestly: **anti-IDE shell where the agent is free to leave.**
+   for any agent; anything that runs in a terminal works the same way.
+3. **Chrome disappears.** Workspaces, tabs, status, keyboard. No decorative AI chrome.
+   No Electron lag when you type.
+4. **Familiar bones, different job.** File tree, Ctrl+P, splits, editor, diffs, images,
+   web tabs, and a workspace worklist: enough to live here all day without chasing full
+   VS Code parity.
 
 ---
 
 ## Features
 
-- **Multi-workspace sessions** — project roots with saved layout and tabs
-- **First-class terminals** — not a drawer; agents live as tabs (and splits)
-- **Editors when you need them** — GtkSourceView highlighting, find, vim mode
-- **Pane tree** — horizontal/vertical splits; drag tabs to move or split
-- **Ctrl-p family** — file finder, command palette, task runner
-- **Keyboard-first** — every daily flow works without a mouse
-- **Phone remote** — Ctrl+Shift+M shows a QR code; drive your agents' terminals from
-  your phone over [Tailscale](https://tailscale.com) or Headscale (tailnet only, never
-  your Wi-Fi; installable web app, special-key row, terminal re-wraps to phone width)
-- **Themes** — dense dark defaults; True Black opt-in
-- **Native** — Rust on GTK 4, libadwaita and VTE. Instant feel is a product requirement
+- **Multi-workspace sessions** with saved pane trees, horizontal/vertical splits, and
+  tab drag-and-drop
+- **Persistent terminal holders** (`xenon-term`): closing or upgrading the Xenon window
+  keeps every shell and agent running
+- **First-class terminals** with working/attention status indicators across workspaces
+- **Editors, diffs, images, and web tabs**: GtkSourceView syntax highlighting, vim mode,
+  inline Markdown prose mode, side-by-side git diffs, pinch-zoom image viewer, and
+  embedded WebKit browser tabs
+- **Workspace sidebar**: Workspaces, Files, Git, AI (skills/rules), and a shared
+  workspace Worklist synced between desktop and mobile
+- **Phone remote & native iOS/iPadOS client**: press `Ctrl+Shift+M` to pair over
+  [Tailscale](https://tailscale.com) or Headscale (tailnet only, never public Wi-Fi).
+  Works via the built-in mobile web app or the native Swift 6 iOS/iPadOS client (full
+  hardware keyboard support, file editor, worklist, web tabs, and multi-window iPad
+  layout; public TestFlight coming soon)
+- **Keyboard-first**: `Ctrl+N` new terminal, `Ctrl+P` file finder, `Ctrl+Shift+P`
+  command palette, `Ctrl+Shift+T` reopen closed tab, `Ctrl+?` full shortcut list
+- **Native**: Rust on GTK 4, libadwaita, VTE, GtkSourceView 5, and WebKitGTK
 
 ---
 
 ## Install
 
-Linux only (Ubuntu 24.04+, Wayland or X11). Today you build from source.
+Linux desktop (Ubuntu 24.04+, Wayland or X11). Today you build from source.
 
 ### Prerequisites
 
-| Tool            | Notes                                                  |
-| --------------- | ------------------------------------------------------ |
-| **Rust**        | stable (`rustup`); edition 2024                        |
-| **Build tools** | `build-essential pkg-config curl git rsync`            |
-| **GTK 4 stack** | GTK 4, libadwaita, VTE and GtkSourceView 5 (dev files) |
+| Tool            | Notes                                                             |
+| --------------- | ----------------------------------------------------------------- |
+| **Rust**        | stable (`rustup`); edition 2024                                   |
+| **Build tools** | `build-essential pkg-config curl git rsync`                       |
+| **GTK 4 stack** | GTK 4, libadwaita, VTE, GtkSourceView 5, and WebKitGTK 6 dev libs |
 
 ### Build and install
 
 ```bash
 sudo apt install build-essential pkg-config curl git rsync \
-  libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev libgtksourceview-5-dev
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust stable
+  libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev \
+  libgtksourceview-5-dev libwebkitgtk-6.0-dev
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 git clone https://github.com/mpalczew/xenon.git && cd xenon
 ./scripts/release/install --force
 ```
 
 Installs the GTK app as `~/.local/share/xenon/xenon-bin`, `xenon-term` (terminal holders
-and the phone server) beside it, the launcher as `~/.local/bin/xenon` (and `~/bin/xenon`
-when that directory exists), the `xenon-term.slice`, `xenon-phone.socket` and
-`xenon-phone.service` systemd user units, and a `.desktop` entry with an icon.
-`XENON_APP_DIR` and `XENON_BIN_DIR` override. Update with `git pull &&
-./scripts/release/install --force`. Quit is `ctrl-q`.
+and the phone server) beside it, the launcher as `~/.local/bin/xenon`, the
+`xenon-term.slice`, `xenon-phone.socket`, and `xenon-phone.service` systemd user units,
+and a `.desktop` entry. Update with `git pull && ./scripts/release/install --force`.
+Quit is `Ctrl+Q`.
 
 Each terminal runs in its own holder process, so closing the window keeps every shell
-and agent running; "Quit and End Terminals" in the header-bar menu, or `xenon quit
---end`, ends them. Install never touches a running terminal: it only restarts the phone
-server, and new terminals start on the new build, while older ones are marked. State
-lives in `~/.xenon`. `xenon <dir>` and `xenon open path[:line[:col]]` go to the running
-window. `xenon status` shows the window, the phone server and the terminal count.
+and agent running. Use "Quit and End Terminals" in the header-bar menu, or `xenon quit
+--end`, to stop them. Install never touches a running terminal. State lives in
+`~/.xenon`. `xenon <dir>` and `xenon open path[:line[:col]]` target the running window,
+and `xenon status` prints window, phone server, and terminal status.
 
 ### Dev loop
 
 ```bash
-cargo run -p xenon      # debug
+cargo run -p xenon
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 bin/check               # full gate: Rust (fmt, shape, gtk-events, clippy), dprint, iOS
@@ -114,30 +116,20 @@ bin/check               # full gate: Rust (fmt, shape, gtk-events, clippy), dpri
 ## First minutes
 
 1. Open a **workspace** (project / checkout root).
-2. **Ctrl+N** — new terminal. Run your agent: `claude`, `grok`, `codex`, whatever.
-3. More terminals or workspaces for parallel streams—not more Electron windows.
-4. **Ctrl+P** open files; **Ctrl+Shift+P** commands; split when a stream needs an
-   editor.
-5. Leave. Come back. Session layout is yours; the agent session belongs to the harness,
-   not Xenon.
-
----
-
-## Keyboard (daily)
-
-Ctrl+N new terminal, Ctrl+P open a file, Ctrl+Shift+P command palette. Ctrl+? lists
-every shortcut; the table is [`commands.rs`](crates/xenon/src/commands.rs).
+2. **Ctrl+N** opens a terminal. Run your agent: `claude`, `codex`, `grok`, whatever.
+3. Open more terminals or workspaces for parallel streams instead of more Electron
+   windows.
+4. **Ctrl+P** opens files, **Ctrl+Shift+P** opens commands, and dragging a tab to a pane
+   edge splits the layout.
+5. **Ctrl+Shift+M** pairs your phone or iPad over your tailnet so you can keep steering
+   agents away from your desk.
 
 ---
 
 ## Status
 
-Xenon is **early, public, and daily-driven** by its author. Expect sharp edges.
-Attention/status for “which agent needs you” is still maturing—the shell and
-multi-harness path are the wedge.
-
-**Success metric we care about:** substantive issues and PRs from people who actually
-run agents this way—not vanity stars.
+Xenon is **early, public, and daily-driven** by its author on Linux and iPadOS. Expect
+sharp edges.
 
 ---
 
@@ -145,7 +137,7 @@ run agents this way—not vanity stars.
 
 | Crate / dir        | Role                                              |
 | ------------------ | ------------------------------------------------- |
-| `xenon`            | The app: window, panes, terminals, editor         |
+| `xenon`            | The app: window, panes, terminals, editor, web    |
 | `xenon_core`       | Pure session / workspace / pane-tree model        |
 | `xenon_store`      | `~/.xenon` JSON persistence, CLI, open socket     |
 | `xenon_settings`   | Settings model                                    |
@@ -165,7 +157,7 @@ Product: [`PRODUCT.md`](PRODUCT.md).
 ## Contributing
 
 Issues and PRs that improve the multi-agent daily path are welcome. Prefer signal over
-volume—low-effort generated noise costs more than it helps.
+volume.
 
 **Before you open a PR:** run `bin/check`. Read [`PRODUCT.md`](PRODUCT.md) before chrome
 or positioning changes.
@@ -174,9 +166,8 @@ or positioning changes.
 
 ## License
 
-[GPL-3.0-or-later](LICENSE) (SPDX). The `LICENSE` file is the GNU GPL version 3; Cargo
-and this project allow “or any later version.”
+[GPL-3.0-or-later](LICENSE) (SPDX).
 
 ---
 
-**Xenon** — present but inert. The anti-IDE for people who run agents.
+**Xenon**: present but inert. The anti-IDE for people who run agents.
