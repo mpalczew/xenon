@@ -403,7 +403,7 @@ internal actor RemoteTransport {
 
     private enum ReceiveOutcome {
         case revoked
-        case dropped(wasReady: Bool)
+        case dropped(readyAt: Date?)
     }
 
     private func runSocketLoop(
@@ -432,8 +432,8 @@ internal actor RemoteTransport {
             case .revoked:
                 onEvent(.state(.revoked))
                 return
-            case .dropped(let wasReady):
-                if wasReady {
+            case .dropped(let readyAt):
+                if let readyAt, Date().timeIntervalSince(readyAt) >= 10 {
                     attempt = 0
                 }
             }
@@ -453,7 +453,7 @@ internal actor RemoteTransport {
         onEvent: @escaping @Sendable (TransportEvent) -> Void
     ) async -> ReceiveOutcome {
         let decoder = JSONDecoder()
-        var wasReady = false
+        var readyAt: Date?
         while !Task.isCancelled {
             do {
                 let message = try await task.receive()
@@ -468,7 +468,7 @@ internal actor RemoteTransport {
                     continue
                 }
                 if case .ready(_, _, let build) = envelope.event {
-                    wasReady = true
+                    readyAt = Date()
                     onEvent(.state(.connected(serverBuild: build)))
                 }
                 if case .closed(.revoked) = envelope.event {
@@ -478,14 +478,14 @@ internal actor RemoteTransport {
                 onEvent(.server(envelope.event))
             } catch {
                 let code = task.closeCode.rawValue
-                Self.log.notice("ws receive ended (code=\(code, privacy: .public), wasReady=\(wasReady, privacy: .public)): \(error.localizedDescription, privacy: .public)")
+                Self.log.notice("ws receive ended (code=\(code, privacy: .public), wasReady=\(readyAt != nil, privacy: .public)): \(error.localizedDescription, privacy: .public)")
                 if code == Self.unauthorizedCloseCode {
                     return .revoked
                 }
-                return .dropped(wasReady: wasReady)
+                return .dropped(readyAt: readyAt)
             }
         }
-        return .dropped(wasReady: wasReady)
+        return .dropped(readyAt: readyAt)
     }
 
     private func pingLoop(task: URLSessionWebSocketTask) async {
@@ -512,9 +512,26 @@ internal actor RemoteTransport {
         pathMonitor = monitor
     }
 
-    private func nudgeSocketOnPathChange() async {
-        guard socketTask != nil else { return }
-        await sendSingle(.ping)
+    private func nudgeSocketOnPathChange() {
+        guard let task = socketTask else { return }
+        let probeAt = Date()
+        Task {
+            if let data = try? JSONEncoder().encode(WireClientMsg.ping),
+               let text = String(data: data, encoding: .utf8)
+            {
+                try? await task.send(.string(text))
+            }
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            await self?.cancelIfUnanswered(task: task, since: probeAt)
+        }
+    }
+
+    private func cancelIfUnanswered(task: URLSessionWebSocketTask, since probeAt: Date) {
+        guard socketTask === task, lastPongAt < probeAt else { return }
+        Self.log.notice("ws path-change ping unanswered after 4s; closing stale socket")
+        task.cancel(with: .goingAway, reason: nil)
     }
 
     private func authedRequest(
