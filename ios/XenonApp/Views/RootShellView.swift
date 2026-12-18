@@ -273,7 +273,7 @@ struct RootShellView: View {
                 )
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 2) {
                         ForEach(openWorkspaces) { ws in
                             workspaceSidebarRow(ws)
                         }
@@ -368,64 +368,71 @@ struct RootShellView: View {
 
     private func railTile(for ws: Workspace) -> some View {
         let isSelected = ws.id == selectedWorkspaceID
-        return Button {
-            selectWorkspace(ws.id)
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                Text(workspaceMonogram(ws.name))
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.8))
-                    .frame(width: 36, height: 36)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(isSelected ? Color.accentColor : Color.white.opacity(0.08))
+        return ZStack(alignment: .topTrailing) {
+            Text(workspaceMonogram(ws.name))
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.8))
+                .frame(width: 36, height: 36)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(isSelected ? Color.accentColor : Color.white.opacity(0.08))
+                )
+            if let dot = ws.dot {
+                Circle()
+                    .fill(dot == .attention ? Color.orange : Color.accentColor)
+                    .frame(width: 8, height: 8)
+                    .overlay(
+                        Circle().stroke(Color(red: 0.08, green: 0.09, blue: 0.12), lineWidth: 1.5)
                     )
-                if let dot = ws.dot {
-                    Circle()
-                        .fill(dot == .attention ? Color.orange : Color.accentColor)
-                        .frame(width: 8, height: 8)
-                        .overlay(
-                            Circle().stroke(Color(red: 0.08, green: 0.09, blue: 0.12), lineWidth: 1.5)
-                        )
-                        .offset(x: 2, y: -2)
+                    .offset(x: 2, y: -2)
+            }
+        }
+        .contentShape(Rectangle())
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .onTapGesture {
+            selectWorkspace(ws.id)
+        }
+        .contextMenu {
+            if ws.isOpen {
+                Button("Close Workspace", role: .destructive) {
+                    closeWorkspace(ws.id)
                 }
             }
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(ws.name)
     }
 
     private func workspaceSidebarRow(_ ws: Workspace) -> some View {
         let isSelected = ws.id == selectedWorkspaceID
-        return Button {
-            selectWorkspace(ws.id)
-        } label: {
-            HStack(spacing: 8) {
-                Text(ws.name)
-                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? .primary : .secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                ActivityDotView(dot: ws.dot)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(isSelected ? Color.accentColor.opacity(0.14) : .clear)
-            )
-            .contentShape(Rectangle())
+        return HStack(spacing: 8) {
+            Text(ws.name)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? .primary : .secondary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            ActivityDotView(dot: ws.dot)
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(isSelected ? Color.accentColor.opacity(0.14) : .clear)
+        )
+        .contentShape(Rectangle())
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .onTapGesture {
+            selectWorkspace(ws.id)
+        }
         .contextMenu {
             if ws.isOpen {
                 Button("Close Workspace", role: .destructive) {
-                    Task { try? await session.closeWorkspace(workspaceID: ws.id) }
+                    closeWorkspace(ws.id)
                 }
             }
         }
+        .accessibilityAddTraits(.isButton)
     }
 
     private var iphoneLayout: some View {
@@ -451,7 +458,12 @@ struct RootShellView: View {
                     }
                     .swipeActions(edge: .trailing) {
                         Button("Close", role: .destructive) {
-                            Task { try? await session.closeWorkspace(workspaceID: ws.id) }
+                            closeWorkspace(ws.id)
+                        }
+                    }
+                    .contextMenu {
+                        Button("Close Workspace", role: .destructive) {
+                            closeWorkspace(ws.id)
                         }
                     }
                 }
@@ -585,6 +597,22 @@ struct RootShellView: View {
         }
         guard let first = openWorkspaces.first else { return }
         selectWorkspace(first.id)
+    }
+
+    private func closeWorkspace(_ id: WorkspaceID) {
+        Task {
+            do {
+                try await session.closeWorkspace(workspaceID: id)
+                if selectedWorkspaceID == id {
+                    selectedWorkspaceID = openWorkspaces.first?.id
+                    if sizeClass == .compact {
+                        phonePath = []
+                    }
+                }
+            } catch {
+                session.showToast(error.localizedDescription)
+            }
+        }
     }
 
     private func selectWorkspace(_ id: WorkspaceID, preferredTab: TabID? = nil) {
