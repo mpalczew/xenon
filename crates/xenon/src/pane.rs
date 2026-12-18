@@ -228,7 +228,7 @@ impl PaneView {
         menu.append_section(None, &many);
         self.view.set_menu_model(Some(&menu));
 
-        let clicked = glib::WeakRef::<adw::TabPage>::new();
+        let clicked = Rc::new(glib::WeakRef::<adw::TabPage>::new());
         let group = gio::SimpleActionGroup::new();
         let ws = self.ws;
         for name in ["close", "close-others", "close-left", "close-right"] {
