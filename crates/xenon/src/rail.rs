@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Weak;
 
 use adw::prelude::*;
@@ -20,10 +20,13 @@ struct RailTile {
 }
 
 pub(crate) struct Rail {
-    pub root: gtk::Box,
+    pub revealer: gtk::Revealer,
     tiles_box: gtk::Box,
     tiles: RefCell<Vec<RailTile>>,
     app: Weak<App>,
+    expanded: Cell<bool>,
+    saved_width: Cell<i32>,
+    anim: RefCell<Option<adw::TimedAnimation>>,
 }
 
 impl Rail {
@@ -81,12 +84,86 @@ impl Rail {
         scroll.set_vexpand(true);
         root.append(&scroll);
 
+        let revealer = gtk::Revealer::new();
+        revealer.set_transition_type(gtk::RevealerTransitionType::SlideRight);
+        revealer.set_transition_duration(180);
+        revealer.set_reveal_child(false);
+        revealer.set_child(Some(&root));
+
         Self {
-            root,
+            revealer,
             tiles_box,
             tiles: RefCell::default(),
             app,
+            expanded: Cell::new(true),
+            saved_width: Cell::new(244),
+            anim: RefCell::new(None),
         }
+    }
+
+    pub(crate) fn is_expanded(&self) -> bool {
+        self.expanded.get()
+    }
+
+    pub(crate) fn set_saved_width(&self, width: i32) {
+        self.saved_width.set(width.clamp(140, 480));
+    }
+
+    pub(crate) fn set_expanded(
+        &self,
+        split: &gtk::Paned,
+        sidebar_root: &adw::ToolbarView,
+        expand: bool,
+    ) {
+        if self.expanded.get() == expand {
+            return;
+        }
+        self.expanded.set(expand);
+        if let Some(prev) = self.anim.borrow_mut().take() {
+            prev.pause();
+        }
+        let current = split.position().max(0);
+        let target = if expand {
+            sidebar_root.set_visible(true);
+            self.revealer.set_reveal_child(false);
+            self.saved_width.get().clamp(140, 480)
+        } else {
+            if current > 100 {
+                self.saved_width.set(current);
+            }
+            self.revealer.set_reveal_child(true);
+            0
+        };
+        split.set_shrink_start_child(true);
+        let weak_split = split.downgrade();
+        let cb = adw::CallbackAnimationTarget::new(move |val| {
+            if let Some(split) = weak_split.upgrade() {
+                // sync: animation frame drives paned position directly
+                split.set_position(val.round() as i32);
+            }
+        });
+        let anim = adw::TimedAnimation::new(split, current as f64, target as f64, 180, cb);
+        anim.set_easing(adw::Easing::EaseOutCubic);
+        let weak_root = sidebar_root.downgrade();
+        let weak_split = split.downgrade();
+        let weak_rev = self.revealer.downgrade();
+        anim.connect_done(move |_| {
+            let weak_root = weak_root.clone();
+            let weak_split = weak_split.clone();
+            let weak_rev = weak_rev.clone();
+            gtk::glib::idle_add_local_once(move || {
+                let collapsed = weak_rev.upgrade().is_some_and(|r| r.reveals_child());
+                if collapsed {
+                    if let Some(root) = weak_root.upgrade() {
+                        root.set_visible(false);
+                    }
+                } else if let Some(split) = weak_split.upgrade() {
+                    split.set_shrink_start_child(false);
+                }
+            });
+        });
+        anim.play();
+        *self.anim.borrow_mut() = Some(anim);
     }
 
     pub(crate) fn rebuild(&self, model: &Model) {

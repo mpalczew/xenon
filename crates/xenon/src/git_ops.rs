@@ -1,6 +1,5 @@
 use std::rc::Rc;
 
-use adw::prelude::*;
 use gtk::glib;
 use xenon_core::WorkspaceId;
 
@@ -118,7 +117,7 @@ impl App {
     }
 
     pub(crate) fn focus_git(self: &Rc<Self>) {
-        self.sidebar.root.set_visible(true);
+        self.set_sidebar_expanded(true);
         let git = &self.sidebar.git;
         if git.has_focus() {
             self.focus_terminal();

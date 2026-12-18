@@ -312,7 +312,7 @@ impl App {
                 });
             self.sidebar.files.set_root(Some(root.clone()));
             if self.sidebar.files.mark_open(open_file)
-                && self.sidebar.root.is_visible()
+                && self.sidebar.is_expanded()
                 && self.sidebar.page() == crate::sidebar::SidebarPage::Files
             {
                 self.sidebar.files.reveal_open();

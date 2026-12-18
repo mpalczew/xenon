@@ -163,6 +163,14 @@ impl Sidebar {
         }
     }
 
+    pub(crate) fn is_expanded(&self) -> bool {
+        self.rail.is_expanded()
+    }
+
+    pub(crate) fn set_saved_width(&self, width: i32) {
+        self.rail.set_saved_width(width);
+    }
+
     pub(crate) fn show(&self, page: SidebarPage) {
         let (name, visible) = match page {
             SidebarPage::Workspaces => ("workspaces", true),
@@ -417,21 +425,27 @@ fn paint_row_git(r: &WsRow, status: Option<&GitStatus>) {
 }
 
 impl App {
+    pub(crate) fn set_sidebar_expanded(&self, expand: bool) {
+        self.sidebar
+            .rail
+            .set_expanded(&self.split, &self.sidebar.root, expand);
+    }
+
     pub(crate) fn reveal_dir(self: &Rc<Self>, dir: &std::path::Path) {
-        self.sidebar.root.set_visible(true);
+        self.set_sidebar_expanded(true);
         self.sidebar.files.reveal(dir);
     }
 
     pub(crate) fn toggle_sidebar(&self) {
-        let shown = self.sidebar.root.is_visible();
-        self.sidebar.root.set_visible(!shown);
-        if !shown && self.sidebar.page() == SidebarPage::Files {
+        let expand = !self.sidebar.is_expanded();
+        self.set_sidebar_expanded(expand);
+        if expand && self.sidebar.page() == SidebarPage::Files {
             self.sidebar.files.reveal_open();
         }
     }
 
     pub(crate) fn open_sidebar_page(&self, page: SidebarPage) {
-        self.sidebar.root.set_visible(true);
+        self.set_sidebar_expanded(true);
         self.sidebar.show(page);
         if page == SidebarPage::Files {
             self.sidebar.files.reveal_open();
@@ -439,7 +453,7 @@ impl App {
     }
 
     pub(crate) fn focus_sidebar(&self) {
-        self.sidebar.root.set_visible(true);
+        self.set_sidebar_expanded(true);
         match self.sidebar.page() {
             SidebarPage::Files => self.sidebar.files.focus(),
             SidebarPage::Git => self.sidebar.git.focus(),

@@ -35,9 +35,9 @@ listbox.xworkspaces > row.xdragging { opacity: 0.45; }
 .xai-path { font-size: 11px; }
 .xai-cmd { min-height: 22px; padding: 0 6px; font-size: 11px; color: @accent_color; }
 .xrail { background: @sidebar_bg_color; border-right: 1px solid @borders; padding: 8px 0 4px; }
-.xrail-btn { min-width: 36px; min-height: 32px; padding: 0; border-radius: 8px; }
+.xrail-btn { min-width: 36px; min-height: 32px; padding: 0; border-radius: 8px; transition: background-color 120ms ease; }
 .xrail-sep { margin: 4px 10px; }
-.xrail-tile { min-width: 36px; min-height: 36px; padding: 0; border-radius: 10px; background: alpha(currentColor, 0.06); }
+.xrail-tile { min-width: 36px; min-height: 36px; padding: 0; border-radius: 10px; background: alpha(currentColor, 0.06); transition: background-color 140ms ease, color 140ms ease; }
 .xrail-tile:hover { background: alpha(currentColor, 0.11); }
 .xrail-tile.active { background: @accent_bg_color; color: @accent_fg_color; }
 .xrail-tile.active:hover { background: @accent_bg_color; }
